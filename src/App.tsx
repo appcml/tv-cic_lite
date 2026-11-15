@@ -1,0 +1,505 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { BUILTIN_CHANNELS, BUILTIN_SERIES } from './data/catalog';
+import type {
+  BoxSettings,
+  Channel,
+  Episode,
+  NavSection,
+  PlaybackTarget,
+  SeriesItem,
+  SyncMetadata,
+  WatchProgressEntry,
+} from './types';
+import {
+  clearAllCache,
+  loadFavorites,
+  loadProgress,
+  loadSettings,
+  loadSyncMeta,
+  saveFavorites,
+  saveProgressEntry,
+  saveSettings,
+  saveSyncMeta,
+} from './utils/storage';
+import { DAILY_SCAN_INTERVAL_MS, syncInternalCatalog } from './utils/repoSync';
+import { moveFocusInDirection } from './utils/dpadNavigation';
+import { Sidebar } from './components/Sidebar';
+import { HomeView } from './components/HomeView';
+import { LiveTvView } from './components/LiveTvView';
+import { SeriesView } from './components/SeriesView';
+import { FavoritesView } from './components/FavoritesView';
+import { SettingsView } from './components/SettingsView';
+import { VideoPlayer } from './components/VideoPlayer';
+import { RemotePad } from './components/RemotePad';
+
+const SECTION_TITLES: Record<NavSection, string> = {
+  home: 'Inicio',
+  live: 'TV en Vivo',
+  series: 'Series',
+  favorites: 'Favoritos',
+  settings: 'Ajustes BoxTV',
+};
+
+export default function App() {
+  const [section, setSection] = useState<NavSection>('home');
+  const [selectedSeries, setSelectedSeries] = useState<SeriesItem | null>(null);
+  const [playback, setPlayback] = useState<PlaybackTarget | null>(null);
+
+  const [settings, setSettings] = useState<BoxSettings>(() => loadSettings());
+  const [favorites, setFavorites] = useState<string[]>(() => loadFavorites());
+  const [progressMap, setProgressMap] = useState<Record<string, WatchProgressEntry>>(() =>
+    loadProgress()
+  );
+  const [syncMeta, setSyncMeta] = useState<SyncMetadata | null>(() => loadSyncMeta());
+  const [remoteChannels, setRemoteChannels] = useState<Channel[]>([]);
+  const [remoteSeries, setRemoteSeries] = useState<SeriesItem[]>([]);
+  const [isSyncing, setIsSyncing] = useState(false);
+
+  const syncInFlightRef = useRef(false);
+  const remoteChannelsCountRef = useRef(0);
+
+  const [clockLabel, setClockLabel] = useState<string>(() =>
+    new Date().toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })
+  );
+
+  const runSilentSync = useCallback(
+    async (forceRefresh = false) => {
+      if (syncInFlightRef.current) return;
+      syncInFlightRef.current = true;
+      setIsSyncing(true);
+
+      try {
+        const currentMeta = loadSyncMeta();
+        // Si aún no hay canales remotos en memoria (arranque en frío), forzar descarga inicial
+        const needsInitialLoad = remoteChannelsCountRef.current === 0;
+        const result = await syncInternalCatalog(
+          currentMeta,
+          forceRefresh || needsInitialLoad,
+          1,
+          (partialChannels, partialSeries) => {
+            setRemoteChannels(partialChannels);
+            remoteChannelsCountRef.current = partialChannels.length;
+            if (partialSeries) {
+              setRemoteSeries(partialSeries);
+            }
+          }
+        );
+
+        const now = Date.now();
+        if (result.updated) {
+          setRemoteChannels(result.channels);
+          remoteChannelsCountRef.current = result.channels.length;
+          if (result.series) {
+            setRemoteSeries(result.series);
+          }
+          const nextMeta: SyncMetadata = {
+            lastCommitSha: result.commitSha,
+            lastCheckedAt: now,
+            lastUpdatedAt: now,
+            channelCount: result.channels.length,
+          };
+          saveSyncMeta(nextMeta);
+          setSyncMeta(nextMeta);
+        } else if (currentMeta) {
+          const nextMeta: SyncMetadata = {
+            ...currentMeta,
+            lastCheckedAt: now,
+          };
+          saveSyncMeta(nextMeta);
+          setSyncMeta(nextMeta);
+        }
+      } catch {
+        // Si no hay red temporalmente, conserva los canales integrados sin bloquear al usuario
+      } finally {
+        syncInFlightRef.current = false;
+        setIsSyncing(false);
+      }
+    },
+    []
+  );
+
+  // Escaneo automático al iniciar + revisión diaria (24 h) o al detectar cambios en el repositorio
+  useEffect(() => {
+    runSilentSync(false);
+
+    const dailyTimer = window.setInterval(() => {
+      runSilentSync(false);
+    }, DAILY_SCAN_INTERVAL_MS);
+
+    const onVisibilityChange = () => {
+      if (document.visibilityState !== 'visible') return;
+      const meta = loadSyncMeta();
+      if (!meta || Date.now() - meta.lastCheckedAt >= DAILY_SCAN_INTERVAL_MS) {
+        runSilentSync(false);
+      }
+    };
+
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => {
+      window.clearInterval(dailyTimer);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+    };
+  }, [runSilentSync]);
+
+  // Sincronizar atributos de rendimiento BoxTV en <html>
+  useEffect(() => {
+    const root = document.documentElement;
+    root.setAttribute('data-lite', settings.liteMode ? 'true' : 'false');
+    root.setAttribute('data-scale', settings.textScale);
+    saveSettings(settings);
+  }, [settings]);
+
+  // Reloj ligero actualizado cada 30 segundos
+  useEffect(() => {
+    const interval = window.setInterval(() => {
+      setClockLabel(
+        new Date().toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })
+      );
+    }, 30000);
+    return () => window.clearInterval(interval);
+  }, []);
+
+  const allChannels = useMemo(() => {
+    if (remoteChannels.length === 0) return BUILTIN_CHANNELS;
+    const seen = new Set(remoteChannels.map((c) => c.streamUrl));
+    const extras = BUILTIN_CHANNELS.filter((c) => !seen.has(c.streamUrl));
+    return [...remoteChannels, ...extras];
+  }, [remoteChannels]);
+
+  const allSeries = useMemo(() => {
+    if (remoteSeries.length === 0) return BUILTIN_SERIES;
+    const seenIds = new Set(BUILTIN_SERIES.map((s) => s.id));
+    const extras = remoteSeries.filter((s) => s?.id && !seenIds.has(s.id));
+    return [...BUILTIN_SERIES, ...extras];
+  }, [remoteSeries]);
+
+  const recentHistory = useMemo(
+    () => Object.values(progressMap).sort((a, b) => b.updatedAt - a.updatedAt),
+    [progressMap]
+  );
+
+  const handleToggleFavorite = useCallback((id: string) => {
+    setFavorites((prev) => {
+      const next = prev.includes(id)
+        ? prev.filter((item) => item !== id)
+        : [...prev, id];
+      saveFavorites(next);
+      return next;
+    });
+  }, []);
+
+  const handlePlayChannel = useCallback((channel: Channel) => {
+    setPlayback({
+      type: 'channel',
+      id: channel.id,
+      title: `${channel.number} · ${channel.name}`,
+      subtitle: `${channel.category} · ${channel.currentProgram}`,
+      streamUrl: channel.streamUrl,
+      isHls: channel.isHls,
+      channel,
+    });
+  }, []);
+
+  const handlePlayEpisode = useCallback(
+    (series: SeriesItem, seasonNumber: number, episode: Episode) => {
+      setPlayback({
+        type: 'episode',
+        id: episode.id,
+        title: `${series.title} — T${seasonNumber}·E${episode.number}`,
+        subtitle: episode.title,
+        streamUrl: episode.videoUrl,
+        isHls: episode.isHls,
+        series,
+        episode,
+        seasonNumber,
+      });
+    },
+    []
+  );
+
+  const handlePlaySeriesDefault = useCallback(
+    (series: SeriesItem, seasonNum?: number, episodeId?: string) => {
+      const season =
+        series.seasons.find((s) => s.number === seasonNum) ?? series.seasons[0];
+      if (!season || season.episodes.length === 0) return;
+      const episode =
+        season.episodes.find((ep) => ep.id === episodeId) ?? season.episodes[0];
+      handlePlayEpisode(series, season.number, episode);
+    },
+    [handlePlayEpisode]
+  );
+
+  const handleSaveProgress = useCallback(
+    (seconds: number, duration: number) => {
+      if (!playback) return;
+      const entry: WatchProgressEntry = {
+        id: playback.id,
+        type: playback.type,
+        title: playback.title,
+        subtitle: playback.subtitle,
+        seconds,
+        duration,
+        updatedAt: Date.now(),
+        seriesId: playback.series?.id,
+        episodeId: playback.episode?.id,
+        channelId: playback.channel?.id,
+      };
+      const updated = saveProgressEntry(entry);
+      setProgressMap(updated);
+    },
+    [playback]
+  );
+
+  const handleStepChannel = useCallback(
+    (delta: number) => {
+      if (!playback || playback.type !== 'channel' || allChannels.length === 0) return;
+      const idx = allChannels.findIndex((c) => c.id === playback.id);
+      const nextIdx =
+        idx === -1
+          ? 0
+          : (idx + delta + allChannels.length) % allChannels.length;
+      handlePlayChannel(allChannels[nextIdx]);
+    },
+    [allChannels, handlePlayChannel, playback]
+  );
+
+  const nextEpisodeInfo = useMemo(() => {
+    if (!playback || playback.type !== 'episode' || !playback.series || !playback.episode) {
+      return null;
+    }
+    const seasons = playback.series.seasons;
+    const sIdx = seasons.findIndex((s) => s.number === playback.seasonNumber);
+    if (sIdx === -1) return null;
+    const currentSeason = seasons[sIdx];
+    const eIdx = currentSeason.episodes.findIndex(
+      (ep) => ep.id === playback.episode?.id
+    );
+    if (eIdx !== -1 && eIdx + 1 < currentSeason.episodes.length) {
+      return {
+        series: playback.series,
+        seasonNumber: currentSeason.number,
+        episode: currentSeason.episodes[eIdx + 1],
+      };
+    }
+    if (sIdx + 1 < seasons.length && seasons[sIdx + 1].episodes.length > 0) {
+      return {
+        series: playback.series,
+        seasonNumber: seasons[sIdx + 1].number,
+        episode: seasons[sIdx + 1].episodes[0],
+      };
+    }
+    return null;
+  }, [playback]);
+
+  const handleResumeEntry = useCallback(
+    (entry: WatchProgressEntry) => {
+      if (entry.type === 'channel' && entry.channelId) {
+        const found = allChannels.find((c) => c.id === entry.channelId);
+        if (found) handlePlayChannel(found);
+        return;
+      }
+      if (entry.type === 'episode' && entry.seriesId && entry.episodeId) {
+        const ser = allSeries.find((s) => s.id === entry.seriesId);
+        if (!ser) return;
+        for (const s of ser.seasons) {
+          const ep = s.episodes.find((e) => e.id === entry.episodeId);
+          if (ep) {
+            handlePlayEpisode(ser, s.number, ep);
+            return;
+          }
+        }
+      }
+    },
+    [allChannels, allSeries, handlePlayChannel, handlePlayEpisode]
+  );
+
+  const handleClearCache = useCallback(() => {
+    clearAllCache();
+    setFavorites([]);
+    setProgressMap({});
+    setSyncMeta(null);
+  }, []);
+
+  const handleNavigateBack = useCallback(() => {
+    if (playback) {
+      setPlayback(null);
+      return;
+    }
+    if (section === 'series' && selectedSeries) {
+      setSelectedSeries(null);
+      return;
+    }
+    if (section !== 'home') {
+      setSection('home');
+    }
+  }, [playback, section, selectedSeries]);
+
+  // Navegación global D-Pad con flechas del teclado / control remoto BoxTV
+  useEffect(() => {
+    if (playback) return;
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      const tag = document.activeElement?.tagName.toLowerCase();
+      if (tag === 'input' || tag === 'textarea') return;
+
+      if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        moveFocusInDirection('up');
+      } else if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        moveFocusInDirection('down');
+      } else if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        moveFocusInDirection('left');
+      } else if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        moveFocusInDirection('right');
+      } else if (e.key === 'Escape' || e.key === 'Backspace') {
+        e.preventDefault();
+        handleNavigateBack();
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [handleNavigateBack, playback]);
+
+  const handleSelectSection = (next: NavSection) => {
+    setSection(next);
+    if (next !== 'series') {
+      setSelectedSeries(null);
+    }
+  };
+
+  return (
+    <div className="h-[100dvh] overflow-hidden bg-[#0B0F17] text-slate-100 flex flex-col md:flex-row">
+      <Sidebar
+        activeSection={section}
+        onSelect={handleSelectSection}
+        favoritesCount={favorites.length}
+        channelsCount={allChannels.length}
+      />
+
+      <div className="flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden pb-14 md:pb-0">
+        {/* Encabezado limpio fijo en la parte superior */}
+        <header className="shrink-0 flex items-center justify-between gap-6 px-5 md:px-8 py-4 border-b border-slate-800/80 bg-[#0B0F17]">
+          <div className="flex items-center gap-3 min-w-0">
+            <span className="md:hidden font-display text-lg font-bold text-white whitespace-nowrap">
+              VíaTV Lite
+            </span>
+            <span className="hidden md:inline text-sm font-medium text-slate-300 truncate">
+              {selectedSeries && section === 'series'
+                ? `Series / ${selectedSeries.title}`
+                : SECTION_TITLES[section]}
+            </span>
+          </div>
+
+          <div className="flex items-center gap-4 shrink-0">
+            <span className="font-mono-num text-xs md:text-sm text-slate-400">
+              {clockLabel}
+            </span>
+          </div>
+        </header>
+
+        <main className="flex-1 min-h-0 flex flex-col overflow-hidden px-4 md:px-6 pt-5 pb-3 max-w-[1440px] w-full mx-auto">
+          {section === 'home' && (
+            <HomeView
+              featuredSeries={allSeries[0]}
+              seriesList={allSeries}
+              channels={allChannels}
+              recentHistory={recentHistory}
+              onPlaySeriesEpisode={handlePlaySeriesDefault}
+              onOpenSeries={(series) => {
+                setSelectedSeries(series);
+                setSection('series');
+              }}
+              onPlayChannel={handlePlayChannel}
+              onNavigateLive={() => handleSelectSection('live')}
+              onNavigateSeries={() => handleSelectSection('series')}
+              onResumeEntry={handleResumeEntry}
+            />
+          )}
+
+          {section === 'live' && (
+            <LiveTvView
+              channels={allChannels}
+              favorites={favorites}
+              onPlayChannel={handlePlayChannel}
+              onToggleFavorite={handleToggleFavorite}
+              onRefreshCatalog={() => runSilentSync(true)}
+            />
+          )}
+
+          {section === 'series' && (
+            <SeriesView
+              seriesList={allSeries}
+              selectedSeries={selectedSeries}
+              favorites={favorites}
+              progressMap={progressMap}
+              onSelectSeries={setSelectedSeries}
+              onPlayEpisode={handlePlayEpisode}
+              onToggleFavorite={handleToggleFavorite}
+            />
+          )}
+
+          {section === 'favorites' && (
+            <FavoritesView
+              channels={allChannels}
+              seriesList={allSeries}
+              favorites={favorites}
+              onPlayChannel={handlePlayChannel}
+              onOpenSeries={(series) => {
+                setSelectedSeries(series);
+                setSection('series');
+              }}
+              onToggleFavorite={handleToggleFavorite}
+              onGoToLive={() => handleSelectSection('live')}
+            />
+          )}
+
+          {section === 'settings' && (
+            <SettingsView
+              settings={settings}
+              syncMeta={syncMeta}
+              isSyncing={isSyncing}
+              onUpdateSettings={setSettings}
+              onManualRefresh={() => runSilentSync(true)}
+              onClearCache={handleClearCache}
+            />
+          )}
+        </main>
+      </div>
+
+      {settings.showRemoteBar && !playback && (
+        <RemotePad onBack={handleNavigateBack} />
+      )}
+
+      {playback && (
+        <VideoPlayer
+          target={playback}
+          settings={settings}
+          initialTime={progressMap[playback.id]?.seconds ?? 0}
+          onClose={() => setPlayback(null)}
+          onSaveProgress={handleSaveProgress}
+          onPrevChannel={
+            playback.type === 'channel' ? () => handleStepChannel(-1) : undefined
+          }
+          onNextChannel={
+            playback.type === 'channel' ? () => handleStepChannel(1) : undefined
+          }
+          hasNextEpisode={Boolean(nextEpisodeInfo)}
+          onNextEpisode={
+            nextEpisodeInfo
+              ? () =>
+                  handlePlayEpisode(
+                    nextEpisodeInfo.series,
+                    nextEpisodeInfo.seasonNumber,
+                    nextEpisodeInfo.episode
+                  )
+              : undefined
+          }
+        />
+      )}
+    </div>
+  );
+}

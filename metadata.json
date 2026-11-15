@@ -1,0 +1,6 @@
+{
+  "name": "VíaTV Lite",
+  "description": "Reproductor ligero de TV en vivo, listas M3U y series optimizado para BoxTV de bajos recursos.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -31,6 +31,8 @@ import { FavoritesView } from './components/FavoritesView';
 import { SettingsView } from './components/SettingsView';
 import { VideoPlayer } from './components/VideoPlayer';
 import { RemotePad } from './components/RemotePad';
+import { PWAInstallButton } from './components/PWAInstallButton';
+import { useOnlineStatus } from './hooks/useOnlineStatus';
 
 const SECTION_TITLES: Record<NavSection, string> = {
   home: 'Inicio',
@@ -61,6 +63,7 @@ export default function App() {
   const [clockLabel, setClockLabel] = useState<string>(() =>
     new Date().toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })
   );
+  const isOnline = useOnlineStatus();
 
   const runSilentSync = useCallback(
     async (forceRefresh = false) => {
@@ -394,12 +397,19 @@ export default function App() {
             </span>
           </div>
 
-          <div className="flex items-center gap-4 shrink-0">
+          <div className="flex items-center gap-3 shrink-0">
+            <PWAInstallButton />
             <span className="font-mono-num text-xs md:text-sm text-slate-400">
               {clockLabel}
             </span>
           </div>
         </header>
+
+        {!isOnline && (
+          <div className="shrink-0 bg-amber-500/15 border-b border-amber-500/40 px-5 md:px-6 py-1.5 text-xs font-medium text-amber-200">
+            Sin conexión a internet — Mostrando catálogo guardado en caché local
+          </div>
+        )}
 
         <main className="flex-1 min-h-0 flex flex-col overflow-hidden px-4 md:px-6 pt-5 pb-3 max-w-[1440px] w-full mx-auto">
           {section === 'home' && (

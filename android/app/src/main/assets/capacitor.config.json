@@ -1,0 +1,11 @@
+{
+	"appId": "com.viatv.lite",
+	"appName": "VíaTV Lite",
+	"webDir": "dist",
+	"android": {
+		"allowMixedContent": true
+	},
+	"server": {
+		"androidScheme": "https"
+	}
+}

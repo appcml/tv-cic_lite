@@ -15,8 +15,17 @@ import {
   Sliders,
   AlertTriangle,
   PictureInPicture2,
+  Captions,
+  Upload,
 } from 'lucide-react';
-import type { BoxSettings, PlaybackTarget } from '../types';
+import type { BoxSettings, PlaybackTarget, SubtitleTrack } from '../types';
+import {
+  findActiveSubtitleText,
+  loadSubtitleCues,
+  parseSubtitleTextToCues,
+  searchExternalSubtitles,
+  type SubtitleCue,
+} from '../utils/subtitles';
 
 interface ViaTvNativeBridge {
   isPipSupported?: () => boolean;
@@ -90,6 +99,18 @@ export function VideoPlayer({
   const [isAudioOnly, setIsAudioOnly] = useState(false);
   const [isInPip, setIsInPip] = useState(false);
 
+  const [showSubMenu, setShowSubMenu] = useState(false);
+  const [subtitleCues, setSubtitleCues] = useState<SubtitleCue[]>([]);
+  const [selectedSubId, setSelectedSubId] = useState<string | null>(null);
+  const [availableExternalSubs, setAvailableExternalSubs] = useState<SubtitleTrack[]>([]);
+  const [hlsSubTracks, setHlsSubTracks] = useState<Array<{ index: number; label: string; lang: string }>>([]);
+  const [selectedHlsSub, setSelectedHlsSub] = useState<number>(-1);
+  const [subtitleOffsetSec, setSubtitleOffsetSec] = useState<number>(0);
+  const [subtitleSize, setSubtitleSize] = useState<'md' | 'lg'>('lg');
+  const [isSearchingSubs, setIsSearchingSubs] = useState(false);
+  const [subStatusMsg, setSubStatusMsg] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
   const nativePipSupported = Boolean(getNativeBridge()?.isPipSupported?.());
   const browserPipSupported =
     typeof document !== 'undefined' &&
@@ -107,6 +128,7 @@ export function VideoPlayer({
     hideTimerRef.current = window.setTimeout(() => {
       setShowControls(false);
       setShowQualityMenu(false);
+      setShowSubMenu(false);
     }, 4500);
   }, []);
 
@@ -118,6 +140,8 @@ export function VideoPlayer({
     setIsBuffering(true);
     setQualities([]);
     setSelectedQuality(-1);
+    setHlsSubTracks([]);
+    setSelectedHlsSub(-1);
     retryCountRef.current = 0;
 
     if (hlsRef.current) {
@@ -130,6 +154,8 @@ export function VideoPlayer({
     if (target.isHls && Hls.isSupported()) {
       const hls = new Hls({
         enableWorker: true,
+        enableWebVTT: true,
+        enableCEA708Captions: true,
         lowLatencyMode: false,
         capLevelToPlayerSize: true,
         maxBufferLength: settings.lowBufferMode ? 12 : 30,
@@ -141,6 +167,23 @@ export function VideoPlayer({
       hlsRef.current = hls;
       hls.loadSource(url);
       hls.attachMedia(video);
+
+      hls.on(Hls.Events.SUBTITLE_TRACKS_UPDATED, (_event, data) => {
+        const tracks = (data.subtitleTracks || []).map((t, idx) => ({
+          index: idx,
+          lang: (t.lang || '').toLowerCase(),
+          label: t.name || (t.lang ? `Señal (${t.lang.toUpperCase()})` : `CC ${idx + 1}`),
+        }));
+        setHlsSubTracks(tracks);
+        const esTrack = tracks.find(
+          (t) => t.lang === 'es' || t.lang === 'spa' || t.label.toLowerCase().includes('espa')
+        );
+        if (esTrack) {
+          hls.subtitleTrack = esTrack.index;
+          hls.subtitleDisplay = true;
+          setSelectedHlsSub(esTrack.index);
+        }
+      });
 
       hls.on(Hls.Events.MANIFEST_PARSED, (_event, data) => {
         const mapped: QualityOption[] = data.levels
@@ -163,7 +206,7 @@ export function VideoPlayer({
           setSelectedQuality(chosen.index);
         }
 
-        if (target.type === 'episode' && initialTime > 5) {
+        if ((target.type === 'episode' || target.type === 'movie') && initialTime > 5) {
           video.currentTime = initialTime;
         }
 
@@ -194,7 +237,7 @@ export function VideoPlayer({
       video.addEventListener(
         'loadedmetadata',
         () => {
-          if (target.type === 'episode' && initialTime > 5) {
+          if ((target.type === 'episode' || target.type === 'movie') && initialTime > 5) {
             video.currentTime = initialTime;
           }
           video.play().catch(() => setIsPlaying(false));
@@ -206,7 +249,7 @@ export function VideoPlayer({
       video.addEventListener(
         'loadedmetadata',
         () => {
-          if (target.type === 'episode' && initialTime > 5) {
+          if ((target.type === 'episode' || target.type === 'movie') && initialTime > 5) {
             video.currentTime = initialTime;
           }
           setIsAudioOnly(video.videoWidth === 0);
@@ -230,9 +273,141 @@ export function VideoPlayer({
     };
   }, [loadStream, wakeControls]);
 
+  const handleSelectExternalSub = useCallback(async (track: SubtitleTrack | null) => {
+    if (!track) {
+      setSelectedSubId(null);
+      setSubtitleCues([]);
+      setSubStatusMsg(null);
+      return;
+    }
+    setIsSearchingSubs(true);
+    setSubStatusMsg('Cargando subtítulo...');
+    try {
+      const cues = await loadSubtitleCues(track.url);
+      if (cues.length === 0) {
+        setSubStatusMsg('El archivo no contiene subtítulos válidos.');
+        return;
+      }
+      if (hlsRef.current) {
+        hlsRef.current.subtitleDisplay = false;
+        setSelectedHlsSub(-1);
+      }
+      setSubtitleCues(cues);
+      setSelectedSubId(track.id);
+      setSubtitleOffsetSec(0);
+      setSubStatusMsg(null);
+      setShowSubMenu(false);
+    } finally {
+      setIsSearchingSubs(false);
+    }
+  }, []);
+
+  const handleSearchSpanishSubs = useCallback(async () => {
+    if (target.type === 'channel') return;
+    setIsSearchingSubs(true);
+    setSubStatusMsg('Buscando subtítulos en Español...');
+    try {
+      const found = await searchExternalSubtitles({
+        imdbId: target.imdbId,
+        title: target.series?.title || target.title,
+        type: target.type === 'episode' ? 'series' : 'movie',
+        season: target.seasonNumber,
+        episode: target.episodeNumber,
+      });
+      const existing = target.subtitleTracks ?? [];
+      const mergedMap = new Map<string, SubtitleTrack>();
+      for (const t of [...existing, ...found]) {
+        if (!mergedMap.has(t.url)) mergedMap.set(t.url, t);
+      }
+      const combined = Array.from(mergedMap.values());
+      setAvailableExternalSubs(combined);
+
+      if (combined.length === 0) {
+        setSubStatusMsg('No se hallaron subtítulos automáticos. Puedes cargar un .srt o .vtt local.');
+        return;
+      }
+
+      const bestSpanish =
+        combined.find((t) => /^(es|spa|spl)/i.test(t.lang)) ?? combined[0];
+      const cues = await loadSubtitleCues(bestSpanish.url);
+      if (cues.length > 0) {
+        setSubtitleCues(cues);
+        setSelectedSubId(bestSpanish.id);
+        setSubtitleOffsetSec(0);
+        setSubStatusMsg(null);
+      } else {
+        setSubStatusMsg('Elige otro subtítulo de la lista.');
+      }
+    } finally {
+      setIsSearchingSubs(false);
+    }
+  }, [target]);
+
+  // Carga automática de subtítulos incluidos o en Español para contenido VOD en otro idioma
+  useEffect(() => {
+    let cancelled = false;
+    setSubtitleCues([]);
+    setSelectedSubId(null);
+    setSubtitleOffsetSec(0);
+    setSubStatusMsg(null);
+
+    const bundled = target.subtitleTracks ?? [];
+    setAvailableExternalSubs(bundled);
+
+    if (target.type === 'channel') return;
+
+    const isSpanishAudio =
+      target.language && /español|latino|castellano/i.test(target.language);
+
+    (async () => {
+      if (bundled.length > 0) {
+        const esTrack = bundled.find((t) => /^(es|spa|spl)/i.test(t.lang));
+        const chosen = esTrack || (!isSpanishAudio ? bundled[0] : undefined);
+        if (chosen) {
+          const cues = await loadSubtitleCues(chosen.url);
+          if (!cancelled && cues.length > 0) {
+            setSubtitleCues(cues);
+            setSelectedSubId(chosen.id);
+            return;
+          }
+        }
+      }
+
+      // Si el VOD no está en español y tiene IMDb o título claro, busca automáticamente en Español
+      if (!isSpanishAudio && !target.isHls && target.imdbId) {
+        const found = await searchExternalSubtitles({
+          imdbId: target.imdbId,
+          title: target.series?.title || target.title,
+          type: target.type === 'episode' ? 'series' : 'movie',
+          season: target.seasonNumber,
+          episode: target.episodeNumber,
+        });
+        if (cancelled || found.length === 0) return;
+        setAvailableExternalSubs(found);
+        const esTrack = found.find((t) => /^(es|spa|spl)/i.test(t.lang));
+        if (esTrack) {
+          const cues = await loadSubtitleCues(esTrack.url);
+          if (!cancelled && cues.length > 0) {
+            setSubtitleCues(cues);
+            setSelectedSubId(esTrack.id);
+          }
+        }
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [target]);
+
+  const activeSubtitleText =
+    selectedSubId && subtitleCues.length > 0
+      ? findActiveSubtitleText(subtitleCues, currentTime, subtitleOffsetSec)
+      : '';
+
   const handleClose = useCallback(() => {
     const video = videoRef.current;
-    if (video && target.type === 'episode') {
+    if (video && (target.type === 'episode' || target.type === 'movie')) {
       onSaveProgress(video.currentTime, video.duration || 0);
     } else if (target.type === 'channel') {
       onSaveProgress(0, 0);
@@ -377,7 +552,7 @@ export function VideoPlayer({
         if (target.type === 'channel' && onPrevChannel) {
           e.preventDefault();
           onPrevChannel();
-        } else if (target.type === 'episode') {
+        } else if (target.type === 'episode' || target.type === 'movie') {
           e.preventDefault();
           video.currentTime = Math.max(0, video.currentTime - 10);
         }
@@ -385,7 +560,7 @@ export function VideoPlayer({
         if (target.type === 'channel' && onNextChannel) {
           e.preventDefault();
           onNextChannel();
-        } else if (target.type === 'episode') {
+        } else if (target.type === 'episode' || target.type === 'movie') {
           e.preventDefault();
           video.currentTime = Math.min(video.duration || Infinity, video.currentTime + 10);
         }
@@ -417,6 +592,47 @@ export function VideoPlayer({
       hlsRef.current.currentLevel = levelIndex;
     }
     setShowQualityMenu(false);
+  };
+
+  const handleSelectHlsSub = (trackIndex: number) => {
+    setSelectedHlsSub(trackIndex);
+    if (trackIndex >= 0) {
+      setSelectedSubId(null);
+      setSubtitleCues([]);
+    }
+    if (hlsRef.current) {
+      hlsRef.current.subtitleTrack = trackIndex;
+      hlsRef.current.subtitleDisplay = trackIndex >= 0;
+    }
+    setShowSubMenu(false);
+  };
+
+  const handleUploadLocalSub = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const content = typeof reader.result === 'string' ? reader.result : '';
+      const cues = parseSubtitleTextToCues(content);
+      if (cues.length > 0) {
+        const localTrack: SubtitleTrack = {
+          id: `local-${Date.now()}`,
+          lang: 'spa',
+          label: `Archivo: ${file.name}`,
+          url: '',
+        };
+        setAvailableExternalSubs((prev) => [localTrack, ...prev]);
+        setSubtitleCues(cues);
+        setSelectedSubId(localTrack.id);
+        setSubtitleOffsetSec(0);
+        setSubStatusMsg(null);
+        setShowSubMenu(false);
+      } else {
+        setSubStatusMsg('El archivo seleccionado no es un .srt o .vtt válido.');
+      }
+    };
+    reader.readAsText(file, 'utf-8');
+    e.target.value = '';
   };
 
   const handleForceEcoQuality = () => {
@@ -458,9 +674,9 @@ export function VideoPlayer({
           setDuration(v.duration || 0);
         }}
         onEnded={() => {
-          if (target.type === 'episode') {
+          if (target.type === 'episode' || target.type === 'movie') {
             onSaveProgress(0, duration);
-            if (settings.autoplayNextEpisode && hasNextEpisode && onNextEpisode) {
+            if (target.type === 'episode' && settings.autoplayNextEpisode && hasNextEpisode && onNextEpisode) {
               onNextEpisode();
             }
           }
@@ -478,6 +694,31 @@ export function VideoPlayer({
             );
           }
         }}
+      />
+
+      {activeSubtitleText && !errorMessage && !isInPip && (
+        <div
+          aria-live="polite"
+          className={`pointer-events-none fixed inset-x-4 z-20 flex justify-center text-center transition-all ${
+            showControls ? 'bottom-28 md:bottom-32' : 'bottom-8 md:bottom-12'
+          }`}
+        >
+          <span
+            className={`inline-block max-w-3xl whitespace-pre-line rounded-md bg-black/80 px-4 py-1.5 font-medium leading-snug text-white shadow-lg ${
+              subtitleSize === 'lg' ? 'text-base sm:text-xl md:text-2xl' : 'text-sm sm:text-base md:text-lg'
+            }`}
+          >
+            {activeSubtitleText}
+          </span>
+        </div>
+      )}
+
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept=".srt,.vtt,text/vtt,application/x-subrip"
+        onChange={handleUploadLocalSub}
+        className="hidden"
       />
 
       {isAudioOnly && !isBuffering && !errorMessage && (
@@ -580,11 +821,161 @@ export function VideoPlayer({
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
+          {/* Selector de Subtítulos (CC / SRT / Búsqueda automática ES) */}
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => {
+                setShowSubMenu((v) => !v);
+                setShowQualityMenu(false);
+              }}
+              className={`tv-focusable inline-flex items-center gap-2 px-3 py-2 rounded-lg border text-xs md:text-sm font-medium whitespace-nowrap ${
+                selectedSubId || selectedHlsSub >= 0
+                  ? 'bg-amber-500/20 border-amber-500/60 text-amber-200'
+                  : 'bg-slate-900/90 border-slate-700 text-slate-100 hover:bg-slate-800'
+              }`}
+            >
+              <Captions className="w-4 h-4 text-amber-400" />
+              <span>
+                {selectedSubId
+                  ? 'Sub: Activo'
+                  : selectedHlsSub >= 0
+                  ? 'Sub: CC'
+                  : 'Subtítulos'}
+              </span>
+            </button>
+
+            {showSubMenu && (
+              <div className="absolute right-0 mt-2 w-72 max-h-80 overflow-y-auto bg-[#111827] border border-slate-700 rounded-lg p-2 space-y-2 z-30">
+                <div className="flex items-center justify-between px-1">
+                  <span className="text-xs font-semibold text-white">Subtítulos (CC / SRT)</span>
+                  {(selectedSubId || selectedHlsSub >= 0) && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        handleSelectExternalSub(null);
+                        handleSelectHlsSub(-1);
+                        setShowSubMenu(false);
+                      }}
+                      className="text-[11px] text-amber-400 hover:underline"
+                    >
+                      Desactivar
+                    </button>
+                  )}
+                </div>
+
+                {target.type !== 'channel' && !target.isHls && (
+                  <button
+                    type="button"
+                    disabled={isSearchingSubs}
+                    onClick={handleSearchSpanishSubs}
+                    className="w-full text-left px-3 py-2 rounded bg-amber-500 text-slate-950 font-semibold text-xs hover:bg-amber-400 disabled:opacity-50"
+                  >
+                    {isSearchingSubs ? 'Buscando en Español...' : 'Buscar subtítulos en Español'}
+                  </button>
+                )}
+
+                {hlsSubTracks.length > 0 && (
+                  <div className="space-y-1 pt-1 border-t border-slate-800">
+                    <p className="px-1 text-[10px] uppercase tracking-wide text-slate-400">
+                      Señal en directo (CC)
+                    </p>
+                    {hlsSubTracks.map((t) => (
+                      <button
+                        key={t.index}
+                        type="button"
+                        onClick={() => handleSelectHlsSub(t.index)}
+                        className={`w-full text-left px-2.5 py-1.5 rounded text-xs ${
+                          selectedHlsSub === t.index
+                            ? 'bg-amber-500 text-slate-950 font-semibold'
+                            : 'text-slate-200 hover:bg-slate-800'
+                        }`}
+                      >
+                        {t.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                {availableExternalSubs.length > 0 && (
+                  <div className="space-y-1 pt-1 border-t border-slate-800">
+                    <p className="px-1 text-[10px] uppercase tracking-wide text-slate-400">
+                      Pistas disponibles
+                    </p>
+                    {availableExternalSubs.map((t) => (
+                      <button
+                        key={t.id}
+                        type="button"
+                        onClick={() => handleSelectExternalSub(t)}
+                        className={`w-full text-left px-2.5 py-1.5 rounded text-xs truncate ${
+                          selectedSubId === t.id
+                            ? 'bg-amber-500 text-slate-950 font-semibold'
+                            : 'text-slate-200 hover:bg-slate-800'
+                        }`}
+                      >
+                        {t.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                {selectedSubId && (
+                  <div className="pt-1.5 border-t border-slate-800 space-y-1.5">
+                    <div className="flex items-center justify-between gap-1 text-[11px] text-slate-300 px-1">
+                      <span>Sincronía: {subtitleOffsetSec >= 0 ? `+${subtitleOffsetSec.toFixed(1)}s` : `${subtitleOffsetSec.toFixed(1)}s`}</span>
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => setSubtitleOffsetSec((v) => v - 0.5)}
+                          className="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-xs"
+                        >
+                          -0.5s
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setSubtitleOffsetSec((v) => v + 0.5)}
+                          className="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-xs"
+                        >
+                          +0.5s
+                        </button>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setSubtitleSize((s) => (s === 'lg' ? 'md' : 'lg'))}
+                      className="w-full text-left px-2.5 py-1.5 rounded bg-slate-800/80 text-xs text-slate-200 hover:bg-slate-800"
+                    >
+                      Tamaño texto: {subtitleSize === 'lg' ? 'Grande (TV)' : 'Normal'}
+                    </button>
+                  </div>
+                )}
+
+                <div className="pt-1 border-t border-slate-800">
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    className="w-full inline-flex items-center gap-2 px-2.5 py-1.5 rounded text-xs text-slate-300 hover:bg-slate-800 hover:text-white"
+                  >
+                    <Upload className="w-3.5 h-3.5 text-amber-400" />
+                    Cargar archivo .srt o .vtt
+                  </button>
+                </div>
+
+                {subStatusMsg && (
+                  <p className="px-1 text-[11px] text-amber-300 leading-snug">{subStatusMsg}</p>
+                )}
+              </div>
+            )}
+          </div>
+
           {qualities.length > 0 && (
             <div className="relative">
               <button
                 type="button"
-                onClick={() => setShowQualityMenu((v) => !v)}
+                onClick={() => {
+                  setShowQualityMenu((v) => !v);
+                  setShowSubMenu(false);
+                }}
                 className="tv-focusable inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-slate-900/90 border border-slate-700 text-xs md:text-sm font-medium text-slate-100 hover:bg-slate-800 whitespace-nowrap"
               >
                 <Sliders className="w-4 h-4 text-amber-400" />
@@ -635,7 +1026,7 @@ export function VideoPlayer({
             showControls ? 'opacity-100' : 'opacity-0 pointer-events-none'
           }`}
         >
-        {target.type === 'episode' && duration > 0 && (
+        {(target.type === 'episode' || target.type === 'movie') && Number.isFinite(duration) && duration > 0 && (
           <div className="flex items-center gap-3">
             <span className="font-mono-num text-xs text-slate-300 w-14 text-right shrink-0">
               {formatTime(currentTime)}

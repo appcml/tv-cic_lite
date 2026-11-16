@@ -3,7 +3,20 @@
     {
       "nombre": "TDTChannels TV (M3U)",
       "url": "https://www.tdtchannels.com/lists/tv.m3u",
-      "activa": true
+      "activa": true,
+      "fase": 1
+    },
+    {
+      "nombre": "FAST Streams (Gist cmj)",
+      "url": "https://gist.githubusercontent.com/cmj/6e3c300f414768e0f611f1bbe2059a98/raw",
+      "activa": true,
+      "fase": 1
+    },
+    {
+      "nombre": "IPTV-org Global",
+      "url": "https://iptv-org.github.io/iptv/index.m3u",
+      "activa": true,
+      "fase": 2
     }
   ]
 }

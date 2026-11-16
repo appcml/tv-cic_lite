@@ -2,6 +2,7 @@ import React from 'react';
 import {
   Tv,
   Film,
+  Clapperboard,
   Home,
   Star,
   SlidersHorizontal,
@@ -13,14 +14,17 @@ interface SidebarProps {
   onSelect: (section: NavSection) => void;
   favoritesCount: number;
   channelsCount: number;
+  seriesCount: number;
+  moviesCount: number;
 }
 
-const NAV_ITEMS: { id: NavSection; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
-  { id: 'home', label: 'Inicio', icon: Home },
-  { id: 'live', label: 'TV en Vivo', icon: Tv },
-  { id: 'series', label: 'Series', icon: Film },
-  { id: 'favorites', label: 'Favoritos', icon: Star },
-  { id: 'settings', label: 'Ajustes BoxTV', icon: SlidersHorizontal },
+const NAV_ITEMS: { id: NavSection; label: string; mobileLabel: string; icon: React.ComponentType<{ className?: string }> }[] = [
+  { id: 'home', label: 'Inicio', mobileLabel: 'Inicio', icon: Home },
+  { id: 'live', label: 'TV en Vivo', mobileLabel: 'TV', icon: Tv },
+  { id: 'series', label: 'Series', mobileLabel: 'Series', icon: Film },
+  { id: 'movies', label: 'Películas', mobileLabel: 'Cine', icon: Clapperboard },
+  { id: 'favorites', label: 'Favoritos', mobileLabel: 'Favoritos', icon: Star },
+  { id: 'settings', label: 'Ajustes BoxTV', mobileLabel: 'Ajustes', icon: SlidersHorizontal },
 ];
 
 export function Sidebar({
@@ -28,6 +32,8 @@ export function Sidebar({
   onSelect,
   favoritesCount,
   channelsCount,
+  seriesCount,
+  moviesCount,
 }: SidebarProps) {
   return (
     <>
@@ -46,6 +52,17 @@ export function Sidebar({
             {NAV_ITEMS.map((item) => {
               const Icon = item.icon;
               const isActive = activeSection === item.id;
+              const badgeCount =
+                item.id === 'live'
+                  ? channelsCount
+                  : item.id === 'series'
+                  ? seriesCount
+                  : item.id === 'movies'
+                  ? moviesCount
+                  : item.id === 'favorites'
+                  ? favoritesCount
+                  : 0;
+
               return (
                 <button
                   key={item.id}
@@ -62,22 +79,13 @@ export function Sidebar({
                     <Icon className="w-4 h-4 shrink-0" />
                     <span className="truncate">{item.label}</span>
                   </span>
-                  {item.id === 'favorites' && favoritesCount > 0 && (
+                  {badgeCount > 0 && (
                     <span
                       className={`font-mono-num text-xs ${
                         isActive ? 'text-slate-900' : 'text-slate-400'
                       }`}
                     >
-                      {favoritesCount}
-                    </span>
-                  )}
-                  {item.id === 'live' && (
-                    <span
-                      className={`font-mono-num text-xs ${
-                        isActive ? 'text-slate-900' : 'text-slate-400'
-                      }`}
-                    >
-                      {channelsCount}
+                      {badgeCount}
                     </span>
                   )}
                 </button>
@@ -94,7 +102,7 @@ export function Sidebar({
 
       <nav
         aria-label="Navegación móvil"
-        className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-[#0E1420] border-t border-slate-800 flex items-center justify-around px-1 py-1.5"
+        className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-[#0E1420] border-t border-slate-800 flex items-center justify-around px-0.5 py-1.5"
       >
         {NAV_ITEMS.map((item) => {
           const Icon = item.icon;
@@ -104,14 +112,12 @@ export function Sidebar({
               key={item.id}
               type="button"
               onClick={() => onSelect(item.id)}
-              className={`tv-focusable flex flex-col items-center justify-center gap-0.5 px-2 py-1.5 rounded-md min-w-[52px] text-[11px] whitespace-nowrap ${
+              className={`tv-focusable flex flex-col items-center justify-center gap-0.5 px-1.5 py-1.5 rounded-md min-w-[46px] text-[11px] whitespace-nowrap ${
                 isActive ? 'text-amber-400 font-semibold' : 'text-slate-400'
               }`}
             >
               <Icon className="w-4 h-4 shrink-0" />
-              <span className="truncate max-w-[60px]">
-                {item.id === 'settings' ? 'Ajustes' : item.label}
-              </span>
+              <span className="truncate max-w-[54px]">{item.mobileLabel}</span>
             </button>
           );
         })}

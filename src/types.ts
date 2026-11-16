@@ -1,4 +1,4 @@
-export type NavSection = 'home' | 'live' | 'series' | 'favorites' | 'settings';
+export type NavSection = 'home' | 'live' | 'series' | 'movies' | 'favorites' | 'settings';
 
 export interface Channel {
   id: string;
@@ -26,6 +26,14 @@ export interface CustomPlaylist {
   lastError?: string;
 }
 
+export interface SubtitleTrack {
+  id: string;
+  lang: string;
+  label: string;
+  url: string;
+  format?: 'srt' | 'vtt';
+}
+
 export interface Episode {
   id: string;
   number: number;
@@ -34,6 +42,8 @@ export interface Episode {
   synopsis: string;
   videoUrl: string;
   isHls: boolean;
+  imdbId?: string;
+  subtitleTracks?: SubtitleTrack[];
 }
 
 export interface Season {
@@ -50,12 +60,31 @@ export interface SeriesItem {
   ageRating: string;
   synopsis: string;
   image: string;
+  language?: string;
+  imdbId?: string;
+  subtitleTracks?: SubtitleTrack[];
   seasons: Season[];
+}
+
+export interface MovieItem {
+  id: string;
+  title: string;
+  genre: string;
+  year: number;
+  ageRating: string;
+  durationLabel: string;
+  synopsis: string;
+  image: string;
+  videoUrl: string;
+  isHls: boolean;
+  language?: string;
+  imdbId?: string;
+  subtitleTracks?: SubtitleTrack[];
 }
 
 export interface WatchProgressEntry {
   id: string;
-  type: 'channel' | 'episode';
+  type: 'channel' | 'episode' | 'movie';
   title: string;
   subtitle: string;
   seconds: number;
@@ -63,6 +92,7 @@ export interface WatchProgressEntry {
   updatedAt: number;
   seriesId?: string;
   episodeId?: string;
+  movieId?: string;
   channelId?: string;
 }
 
@@ -78,16 +108,21 @@ export interface BoxSettings {
 }
 
 export interface PlaybackTarget {
-  type: 'channel' | 'episode';
+  type: 'channel' | 'episode' | 'movie';
   id: string;
   title: string;
   subtitle: string;
   streamUrl: string;
   isHls: boolean;
+  imdbId?: string;
+  language?: string;
+  subtitleTracks?: SubtitleTrack[];
   channel?: Channel;
   series?: SeriesItem;
   episode?: Episode;
   seasonNumber?: number;
+  episodeNumber?: number;
+  movie?: MovieItem;
 }
 
 export interface SyncMetadata {

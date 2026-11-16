@@ -1,31 +1,38 @@
 import React from 'react';
 import { Play, Info, ChevronRight } from 'lucide-react';
-import type { Channel, SeriesItem, WatchProgressEntry } from '../types';
+import type { Channel, MovieItem, SeriesItem, WatchProgressEntry } from '../types';
 import { ChannelLogo } from './ChannelLogo';
+import { MediaPoster } from './MediaPoster';
 
 interface HomeViewProps {
   featuredSeries: SeriesItem;
   seriesList: SeriesItem[];
+  moviesList: MovieItem[];
   channels: Channel[];
   recentHistory: WatchProgressEntry[];
   onPlaySeriesEpisode: (series: SeriesItem, seasonNum?: number, episodeId?: string) => void;
   onOpenSeries: (series: SeriesItem) => void;
+  onOpenMovie: (movie: MovieItem) => void;
   onPlayChannel: (channel: Channel) => void;
   onNavigateLive: () => void;
   onNavigateSeries: () => void;
+  onNavigateMovies: () => void;
   onResumeEntry: (entry: WatchProgressEntry) => void;
 }
 
 export function HomeView({
   featuredSeries,
   seriesList,
+  moviesList,
   channels,
   recentHistory,
   onPlaySeriesEpisode,
   onOpenSeries,
+  onOpenMovie,
   onPlayChannel,
   onNavigateLive,
   onNavigateSeries,
+  onNavigateMovies,
   onResumeEntry,
 }: HomeViewProps) {
   const quickChannels = channels.slice(0, 4);
@@ -107,7 +114,11 @@ export function HomeView({
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-[11px] text-amber-400 font-medium">
-                      {entry.type === 'channel' ? 'Canal reciente' : 'Episodio'}
+                      {entry.type === 'channel'
+                        ? 'Canal reciente'
+                        : entry.type === 'movie'
+                        ? 'Película'
+                        : 'Episodio'}
                     </span>
                     {pct > 0 && (
                       <span className="font-mono-num text-[11px] text-slate-400">{pct}%</span>
@@ -156,20 +167,20 @@ export function HomeView({
               onClick={() => onPlayChannel(ch)}
               className="tv-focusable text-left rounded-lg bg-[#121927] border border-slate-800 hover:border-slate-600 p-3 space-y-2"
             >
-              <div className="flex items-center gap-2.5 min-w-0">
-                <ChannelLogo src={ch.logo} name={ch.name} size="sm" />
-                <div className="min-w-0 flex-1">
-                  <span className="font-mono-num text-[11px] font-semibold text-amber-400 block">
-                    Canal {ch.number}
-                  </span>
-                  <p className="font-display text-sm font-semibold text-white truncate">
-                    {ch.name}
-                  </p>
-                </div>
+              <div className="flex items-center justify-between gap-2">
+                <ChannelLogo src={ch.logo} name={ch.name} size="md" />
+                <span className="font-mono-num text-[11px] font-semibold text-amber-400 shrink-0">
+                  Canal {ch.number}
+                </span>
               </div>
-              <p className="text-[11px] text-slate-400 truncate">
-                {ch.category} · {ch.language}
-              </p>
+              <div className="space-y-0.5 min-w-0">
+                <p className="font-display text-sm font-semibold text-white truncate">
+                  {ch.name}
+                </p>
+                <p className="text-[11px] text-slate-400 truncate">
+                  {ch.category} · {ch.language}
+                </p>
+              </div>
               <p className="text-[11px] text-slate-300 truncate pt-1 border-t border-slate-800/80">
                 {ch.currentProgram}
               </p>
@@ -203,13 +214,7 @@ export function HomeView({
               className="tv-focusable group text-left rounded-lg overflow-hidden bg-[#121927] border border-slate-800 hover:border-slate-600"
             >
               <div className="aspect-video w-full bg-slate-900 overflow-hidden">
-                <img
-                  src={series.image}
-                  alt={series.title}
-                  loading="lazy"
-                  referrerPolicy="no-referrer"
-                  className="w-full h-full object-cover"
-                />
+                <MediaPoster src={series.image} title={series.title} kind="series" />
               </div>
               <div className="p-3 space-y-0.5">
                 <h3 className="font-display text-sm font-semibold text-white truncate">
@@ -224,6 +229,48 @@ export function HomeView({
           ))}
         </div>
       </section>
+
+      {/* Catálogo de Películas */}
+      {moviesList.length > 0 && (
+        <section className="space-y-4">
+          <div className="flex items-center justify-between gap-4">
+            <h2 className="font-display text-lg md:text-xl font-semibold text-white">
+              Películas destacadas
+            </h2>
+            <button
+              type="button"
+              onClick={onNavigateMovies}
+              className="tv-focusable inline-flex items-center gap-1 text-sm font-medium text-amber-400 hover:text-amber-300 whitespace-nowrap shrink-0"
+            >
+              Explorar películas
+              <ChevronRight className="w-4 h-4" />
+            </button>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
+            {moviesList.slice(0, 8).map((movie) => (
+              <button
+                key={movie.id}
+                type="button"
+                onClick={() => onOpenMovie(movie)}
+                className="tv-focusable group text-left rounded-lg overflow-hidden bg-[#121927] border border-slate-800 hover:border-slate-600"
+              >
+                <div className="aspect-video w-full bg-slate-900 overflow-hidden">
+                  <MediaPoster src={movie.image} title={movie.title} kind="movie" />
+                </div>
+                <div className="p-3 space-y-0.5">
+                  <h3 className="font-display text-sm font-semibold text-white truncate">
+                    {movie.title}
+                  </h3>
+                  <p className="text-[11px] text-slate-400 truncate">
+                    {movie.genre} · {movie.durationLabel}
+                  </p>
+                </div>
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
     </div>
   );
 }

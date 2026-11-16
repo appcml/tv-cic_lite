@@ -1,0 +1,112 @@
+#EXTM3U
+#PLAYLIST:Online radio: LATIN Music (www.radio.pervii.com)
+#EXTINF:-1 tvg-logo="https://radio.pervii.com/im/5/1550032895.jpg" group-title="LATIN Radio - radio.pervii.com", LA SUEGRA FM
+https://streaming.hdserver.biz:9300/stream/1/
+#EXTINF:-1 tvg-logo="http://radio.pervii.com/im/4/1550756704.jpg" group-title="LATIN Radio - radio.pervii.com", LATINO FM EN DIRECTO (www.latinofm.es) MALAGA ANDALUCIA ESPANA SPAIN ESPANOL
+http://185.23.192.118:8000/stream/1/
+
+#EXTINF:-1 tvg-logo="http://radio.pervii.com/logo/1403579978.png" group-title="LATIN Radio - radio.pervii.com", Radio Omega 105.1fm - 192 kbit/s
+http://rtvhd.net:9932/stream/1/
+
+#EXTINF:-1 tvg-logo="http://radio.pervii.com/im/3/1561032143.jpg" group-title="LATIN Radio - radio.pervii.com", LATINO FM - 160 kbit/s
+http://stream.latinofm.de/latinofm.mp3
+#EXTINF:-1 tvg-logo="http://radio.pervii.com/im/5/1572836535.jpg" group-title="LATIN Radio - radio.pervii.com", Radio Zote - 160 kbit/s
+http://192.99.41.102:5664/stream/1/
+
+#EXTINF:-1 tvg-logo="http://radio.pervii.com/logo/94123.jpg" group-title="LATIN Radio - radio.pervii.com", bigFM Latin Beats - 128 kbit/s
+http://streams.bigfm.de/bigfm-latinbeats-128-mp3
+#EXTINF:-1 tvg-logo="http://radio.pervii.com/im/2/1586060722.jpg" group-title="LATIN Radio - radio.pervii.com", Top Latino Radio - 128 kbit/s
+http://online.radiodifusion.net:8020/stream/1/
+
+#EXTINF:-1 tvg-logo="http://radio.pervii.com/logo/1403416782.png" group-title="LATIN Radio - radio.pervii.com", Radio Hit Latino - 128 kbit/s
+http://146.71.118.218:8050/stream/1/
+#EXTINF:-1 tvg-logo="http://radio.pervii.com/im/9/1549789309.jpg" group-title="LATIN Radio - radio.pervii.com", CADENA DIAL ANDALUCIA ESTE - SPAIN - ESPANA - 128 kbit/s
+http://streaming8.elitecomunicacion.es:8226/stream/1/
+#EXTINF:-1 tvg-logo="http://radio.pervii.com/logo/100557.jpg" group-title="LATIN Radio - radio.pervii.com", WUCF-HD2_Fallback - 128 kbit/s
+https://peridot.streamguys1.com:7835/WUCF-HD2-fallback
+
+#EXTINF:-1 tvg-logo="http://radio.pervii.com/im/0/1550717510.jpg" group-title="LATIN Radio - radio.pervii.com", Amor FM - 128 kbit/s
+http://radio.domiplay.net:9190/stream/1/
+
+#EXTINF:-1 tvg-logo="http://radio.pervii.com/logo/101526.jpg" group-title="LATIN Radio - radio.pervii.com", JazzRadio (MRG.fm) - 128 kbit/s
+http://62.149.196.16:8040/stream/1/
+
+#EXTINF:-1 tvg-logo="http://radio.pervii.com/im/9/1572709309.jpg" group-title="LATIN Radio - radio.pervii.com", Gdynia Radio - 128 kbit/s
+http://51.255.8.139:8064/stream/1/
+#EXTINF:-1 tvg-logo="http://radio.pervii.com/logo/1403641933.png" group-title="LATIN Radio - radio.pervii.com", Azul Radio Dominicana - 128 kbit/s
+http://radio.domiplay.net:9300/stream/1/
+
+
+#EXTINF:-1 tvg-logo="http://radio.pervii.com/im/7/1556639857.jpg" group-title="LATIN Radio - radio.pervii.com", VIBRACION LATINA - 128 kbit/s
+http://romradio.stream2net.eu:8410/stream/1/
+#EXTINF:-1 tvg-logo="http://radio.pervii.com/logo/1572619596.jpg" group-title="LATIN Radio - radio.pervii.com", TENIENTIKO.COM RADIO - 128 kbit/s
+http://192.99.8.192:2296/stream/1/
+#EXTINF:-1 tvg-logo="http://radio.pervii.com/im/5/1559814085.jpg" group-title="LATIN Radio - radio.pervii.com", STYL FM, NUMERO 1 EN RADIO - 128 kbit/s
+http://s2.nexuscast.com:8024/stream/1/
+
+#EXTINF:-1 tvg-logo="http://radio.pervii.com/logo/100557.jpg" group-title="LATIN Radio - radio.pervii.com", WUCF-HD2 - 48 kbit/s
+https://peridot.streamguys1.com:7835/WUCF-HD2
+#EXTINF:-1 tvg-logo="http://radio.pervii.com/im/8/1555080438.jpg" group-title="LATIN Radio - radio.pervii.com", Joven - 128 kbit/s
+http://200.24.229.253:8040/stream/1/
+#EXTINF:-1 tvg-logo="http://radio.pervii.com/logo/117710.jpg" group-title="LATIN Radio - radio.pervii.com", Cadena Elite Spain - 128 kbit/s
+https://streaming2.elitecomunicacion.es:8000/stream
+#EXTINF:-1 tvg-logo="http://radio.pervii.com/im/9/1561136749.jpg" group-title="LATIN Radio - radio.pervii.com", Jazz Latin by Jazz Radio {Powered by Infomaniak.Net} - 128 kbit/s
+https://jazzradio.ice.infomaniak.ch/jazz-wr09-128.mp3
+
+#EXTINF:-1 tvg-logo="http://radio.pervii.com/im/7/1550548397.jpg" group-title="LATIN Radio - radio.pervii.com", Stereo Salvaje - 128 kbit/s
+http://stereosalvaje.primcast.com:4326/stream/1/
+#EXTINF:-1 tvg-logo="" group-title="LATIN Radio - radio.pervii.com", Hot Dance Radio - Hits With A Beat! - 128 kbit/s
+http://stream.zenolive.com/b18kq0r8urquv
+#EXTINF:-1 tvg-logo="http://radio.pervii.com/logo/1403620342.png" group-title="LATIN Radio - radio.pervii.com", Delta 103 - 256 kbit/s
+http://radio.domiplay.net:5240/stream/1/
+
+#EXTINF:-1 tvg-logo="http://radio.pervii.com/im/9/1594745649.jpg" group-title="LATIN Radio - radio.pervii.com", Romantica HD - 128 kbit/s
+http://69.30.218.190:29980/stream/1/
+
+#EXTINF:-1 tvg-logo="http://radio.pervii.com/logo/115472.jpg" group-title="LATIN Radio - radio.pervii.com", SONGCAST RADIO - International/World - 128 kbit/s
+http://songcastradio.com:9024/stream/1/
+#EXTINF:-1 tvg-logo="http://radio.pervii.com/logo/1403554005.png" group-title="LATIN Radio - radio.pervii.com", 1-radio-latino - 128 kbit/s
+http://stream.laut.fm/1-radio-latino
+
+#EXTINF:-1 tvg-logo="http://radio.pervii.com/logo/1403802165.png" group-title="LATIN Radio - radio.pervii.com", Tu Tropical - 96 kbit/s
+http://5.39.82.219:8138/stream/1/
+#EXTINF:-1 tvg-logo="http://radio.pervii.com/logo/1403554005.png" group-title="LATIN Radio - radio.pervii.com", mehrgags - 128 kbit/s
+http://stream.laut.fm/mehrgags
+#EXTINF:-1 tvg-logo="http://radio.pervii.com/logo/1403554005.png" group-title="LATIN Radio - radio.pervii.com", Selena Radio - 128 kbit/s
+http://162.252.85.85:7870/stream/1/
+
+#EXTINF:-1 tvg-logo="http://radio.pervii.com/logo/1403700619.png" group-title="LATIN Radio - radio.pervii.com", Hi On line Latin Radio - 320 kbit/s
+http://mediaserv33.live-streams.nl:8034/live
+
+
+#EXTINF:-1 tvg-logo="http://radio.pervii.com/im/5/1549710295.jpg" group-title="LATIN Radio - radio.pervii.com", Seriousfunjamz.com - 128 kbit/s
+http://5.135.154.69:13472/stream/1/
+
+#EXTINF:-1 tvg-logo="http://radio.pervii.com/logo/1403897121.png" group-title="LATIN Radio - radio.pervii.com", Radio La Escandalosa - 64 kbit/s
+https://securestream.radioshd.info:7095/stream/1/
+
+#EXTINF:-1 tvg-logo="http://radio.pervii.com/im/3/1594913393.jpg" group-title="LATIN Radio - radio.pervii.com", RadioInternacionalflorida - 128 kbit/s
+http://s8.myradiostream.com:56524/stream/1/
+#EXTINF:-1 tvg-logo="http://radio.pervii.com/logo/12789.jpg" group-title="LATIN Radio - radio.pervii.com", ABF WORLD [Propulsed by Frequence 3 & Powered by IKOULA - 192 kbit/s
+http://abf.net-radio.fr/m2caliente-128.mp3?
+#EXTINF:-1 tvg-logo="http://radio.pervii.com/logo/1426449734.jpg" group-title="LATIN Radio - radio.pervii.com", latino - 192 kbit/s
+https://strm112.1.fm/latino_mobile_mp3
+#EXTINF:-1 tvg-logo="http://radio.pervii.com/logo/1426449734.jpg" group-title="LATIN Radio - radio.pervii.com", RUMBAATLANTA - 128 kbit/s
+http://167.114.131.90:5882/stream/1/
+
+#EXTINF:-1 tvg-logo="http://radio.pervii.com/im/5/1549710295.jpg" group-title="LATIN Radio - radio.pervii.com", AutoDJ - 128 kbit/s
+http://192.95.39.65:5798/stream/1/
+#EXTINF:-1 tvg-logo="http://radio.pervii.com/im/5/1651665785.jpg" group-title="LATIN Radio - radio.pervii.com", RADIO GUANACAN - 96 kbit/s
+http://147.135.130.215:8470/stream/1/
+#EXTINF:-1 tvg-logo="http://radio.pervii.com/im/3/1553093843.jpg" group-title="LATIN Radio - radio.pervii.com", Radio Joe 106 - 96 kbit/s
+http://s8.myradiostream.com:7808/stream/1/
+#EXTINF:-1 tvg-logo="http://radio.pervii.com/im/6/1596170836.jpg" group-title="LATIN Radio - radio.pervii.com", SOL LATINO RADIO - 128 kbit/s
+http://radio25.virtualtronics.com:8036/stream/1/
+
+
+#EXTINF:-1 tvg-logo="http://radio.pervii.com/logo/1403642379.png" group-title="LATIN Radio - radio.pervii.com", Behind Enemy Lines Radio - The Scariest Immigration Fraud You Never Knew Existed - 128 kbit/s
+http://api.spreaker.com/listen/user/behindenemylinesradio/episode/latest/shoutcast.mp3
+#EXTINF:-1 tvg-logo="http://radio.pervii.com/im/4/1561113734.jpg" group-title="LATIN Radio - radio.pervii.com", ME GUSTA FM - 128 kbit/s
+http://streaming.hdserver.biz:9434/stream/1/
+#EXTINF:-1 tvg-logo="http://radio.pervii.com/logo/100557.jpg" group-title="LATIN Radio - radio.pervii.com", WUCF-HD2_QL - 128 kbit/s
+https://peridot.streamguys1.com:7835/WUCF-HD2_QL

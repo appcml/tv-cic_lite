@@ -91,7 +91,7 @@ export function SettingsView({
       <div className="rounded-xl bg-[#121927] border border-slate-800 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="space-y-1">
           <h2 className="font-display text-base font-semibold text-white">
-            Catálogo de canales y series
+            Catálogo de canales, series y películas
           </h2>
           <p className="text-xs md:text-sm text-slate-400">
             Se actualiza automáticamente cada 24 h y al detectar nuevos estrenos o señales.
@@ -437,7 +437,7 @@ export function SettingsView({
             Limpiar historial y caché local
           </h2>
           <p className="text-xs md:text-sm text-slate-400">
-            Borra favoritos y progreso de episodios para liberar almacenamiento local.
+            Borra favoritos y progreso de reproducción de series y películas para liberar almacenamiento local.
           </p>
         </div>
         <button

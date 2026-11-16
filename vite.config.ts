@@ -99,7 +99,7 @@ export default defineConfig(() => {
           name: 'VíaTV Lite',
           short_name: 'VíaTV Lite',
           description:
-            'TV en vivo, anime, dibujos infantiles y series optimizadas para BoxTV de bajos recursos.',
+            'TV en vivo, anime, series y películas optimizadas para BoxTV de bajos recursos.',
           theme_color: '#0B0F17',
           background_color: '#0B0F17',
           display: 'standalone',

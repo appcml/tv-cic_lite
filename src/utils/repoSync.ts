@@ -1,5 +1,5 @@
 import { Capacitor, CapacitorHttp } from '@capacitor/core';
-import type { Channel, CustomPlaylist, SeriesItem, SyncMetadata } from '../types';
+import type { Channel, CustomPlaylist, MovieItem, SeriesItem, SyncMetadata } from '../types';
 import { classifyChannelCategory, isHlsStream, parseM3UContent } from './m3uParser';
 
 declare const __LOCAL_LIST_FILES__: string[];
@@ -19,6 +19,7 @@ export const DAILY_SCAN_INTERVAL_MS = 24 * 60 * 60 * 1000;
 export interface InternalCatalogSyncResult {
   channels: Channel[];
   series: SeriesItem[] | null;
+  movies: MovieItem[] | null;
   commitSha: string;
   updated: boolean;
 }
@@ -39,8 +40,11 @@ interface FuentesRegistryJson {
     nombre?: string;
     url?: string;
     activa?: boolean;
+    fase?: number;
   }>;
 }
+
+const HEAVY_LIST_FILENAMES = new Set(['Lista_Base.m3u', 'iptv_org_index.m3u']);
 
 const FILE_PRIORITY: Record<string, number> = {
   'Lista_General.m3u': 1,
@@ -86,9 +90,25 @@ async function fetchLocalJsonOptional<T>(url: string): Promise<T | null> {
   }
 }
 
+export function normalizePlaylistUrl(rawUrl: string): string {
+  const trimmed = rawUrl.trim();
+  // Convierte enlaces web de Gist (gist.github.com/user/id) a formato /raw
+  const gistMatch = trimmed.match(/^https?:\/\/gist\.github\.com\/([^/]+)\/([a-f0-9]+)\/?$/i);
+  if (gistMatch) {
+    return `https://gist.githubusercontent.com/${gistMatch[1]}/${gistMatch[2]}/raw`;
+  }
+  // Convierte enlaces web de archivo GitHub (github.com/user/repo/blob/branch/file) a raw.githubusercontent.com
+  const ghBlobMatch = trimmed.match(/^https?:\/\/github\.com\/([^/]+)\/([^/]+)\/blob\/([^/]+)\/(.+)$/i);
+  if (ghBlobMatch) {
+    return `https://raw.githubusercontent.com/${ghBlobMatch[1]}/${ghBlobMatch[2]}/${ghBlobMatch[3]}/${ghBlobMatch[4]}`;
+  }
+  return trimmed;
+}
+
 async function fetchTextOptional(url: string): Promise<string> {
+  const targetUrl = normalizePlaylistUrl(url);
   try {
-    const resp = await fetch(url, { cache: 'no-store' });
+    const resp = await fetch(targetUrl, { cache: 'no-store' });
     if (resp.ok) {
       return await resp.text();
     }
@@ -97,9 +117,9 @@ async function fetchTextOptional(url: string): Promise<string> {
   }
 
   try {
-    if (Capacitor.isNativePlatform() && url.startsWith('http')) {
+    if (Capacitor.isNativePlatform() && targetUrl.startsWith('http')) {
       const nativeResp = await CapacitorHttp.get({
-        url,
+        url: targetUrl,
         responseType: 'text',
         connectTimeout: 12000,
         readTimeout: 15000,
@@ -134,13 +154,15 @@ async function fetchGitHubM3uFiles(
     }>;
     if (!Array.isArray(items)) return [];
     return items
-      .filter(
-        (it): it is { name: string; type: string; download_url: string } =>
-          it.type === 'file' &&
-          Boolean(it.download_url) &&
-          (it.name.toLowerCase().endsWith('.m3u') ||
-            it.name.toLowerCase().endsWith('.m3u8'))
-      )
+      .filter((it): it is { name: string; type: string; download_url: string } => {
+        if (it.type !== 'file' || !it.download_url) return false;
+        const lower = it.name.toLowerCase();
+        return (
+          lower.endsWith('.m3u') ||
+          lower.endsWith('.m3u8') ||
+          !it.name.includes('.')
+        );
+      })
       .map((it) => ({ name: it.name, download_url: it.download_url }));
   } catch {
     return [];
@@ -271,7 +293,11 @@ export async function syncInternalCatalog(
   previousMeta: SyncMetadata | null,
   forceRefresh = false,
   startNumber = 1,
-  onPartialResult?: (channels: Channel[], series: SeriesItem[] | null) => void
+  onPartialResult?: (
+    channels: Channel[],
+    series: SeriesItem[] | null,
+    movies: MovieItem[] | null
+  ) => void
 ): Promise<InternalCatalogSyncResult> {
   const [cicSha, appSha] = await Promise.all([
     fetchRepoCommitSha(`${REPO_OWNER}/${REPO_NAME}`, REPO_BRANCH),
@@ -291,13 +317,14 @@ export async function syncInternalCatalog(
     return {
       channels: [],
       series: null,
+      movies: null,
       commitSha: combinedSha,
       updated: false,
     };
   }
 
   // FASE 1 (Instantánea):
-  // - Carpeta public/listas del propio repositorio (fuentes.json + archivos .m3u/.m3u8)
+  // - Carpeta public/listas del propio repositorio (fuentes.json + archivos .m3u/.m3u8 + series/películas)
   // - Catálogo curado de appcml/CIC-TV + TDTChannels
   const [
     cicFilesRaw,
@@ -308,6 +335,14 @@ export async function syncInternalCatalog(
     canalesLiteJson,
     radiosLiteJson,
     remoteSeries,
+    remoteAppSeries,
+    localAppSeries,
+    remoteSeriesBulk,
+    localSeriesBulk,
+    remoteAppMovies,
+    localAppMovies,
+    remoteMoviesBulk,
+    localMoviesBulk,
   ] = await Promise.all([
     fetchGitHubM3uFiles(`${REPO_OWNER}/${REPO_NAME}`, REPO_BRANCH, LISTS_FOLDER),
     fetchGitHubM3uFiles(APP_REPO_FULL, APP_REPO_BRANCH, 'public/listas'),
@@ -322,8 +357,95 @@ export async function syncInternalCatalog(
     fetchLocalJsonOptional<FuentesRegistryJson>('/listas/fuentes.json'),
     fetchJsonOptional<{ canales?: RepoChannelJson[] }>('canales-lite.json'),
     fetchJsonOptional<{ radios?: RepoChannelJson[] }>('radios-lite.json'),
-    fetchJsonOptional<SeriesItem[]>('series.json'),
+    fetchJsonOptional<SeriesItem[] | { series?: SeriesItem[] }>('series.json'),
+    APP_REPO_FULL
+      ? fetchJsonOptional<SeriesItem[] | { series?: SeriesItem[] }>(
+          'public/listas/series.json',
+          APP_REPO_FULL,
+          APP_REPO_BRANCH
+        )
+      : Promise.resolve(null),
+    fetchLocalJsonOptional<SeriesItem[] | { series?: SeriesItem[] }>('/listas/series.json'),
+    APP_REPO_FULL
+      ? fetchJsonOptional<SeriesItem[] | { series?: SeriesItem[] }>(
+          'public/listas/series_catalogo.json',
+          APP_REPO_FULL,
+          APP_REPO_BRANCH
+        )
+      : Promise.resolve(null),
+    fetchLocalJsonOptional<SeriesItem[] | { series?: SeriesItem[] }>(
+      '/listas/series_catalogo.json'
+    ),
+    APP_REPO_FULL
+      ? fetchJsonOptional<MovieItem[] | { movies?: MovieItem[] }>(
+          'public/listas/peliculas.json',
+          APP_REPO_FULL,
+          APP_REPO_BRANCH
+        )
+      : Promise.resolve(null),
+    fetchLocalJsonOptional<MovieItem[] | { movies?: MovieItem[] }>('/listas/peliculas.json'),
+    APP_REPO_FULL
+      ? fetchJsonOptional<MovieItem[] | { movies?: MovieItem[] }>(
+          'public/listas/peliculas_catalogo.json',
+          APP_REPO_FULL,
+          APP_REPO_BRANCH
+        )
+      : Promise.resolve(null),
+    fetchLocalJsonOptional<MovieItem[] | { movies?: MovieItem[] }>(
+      '/listas/peliculas_catalogo.json'
+    ),
   ]);
+
+  const extractSeries = (
+    payload: SeriesItem[] | { series?: SeriesItem[] } | null
+  ): SeriesItem[] => {
+    if (!payload) return [];
+    if (Array.isArray(payload)) return payload;
+    return Array.isArray(payload.series) ? payload.series : [];
+  };
+
+  const extractMovies = (
+    payload: MovieItem[] | { movies?: MovieItem[] } | null
+  ): MovieItem[] => {
+    if (!payload) return [];
+    if (Array.isArray(payload)) return payload;
+    return Array.isArray(payload.movies) ? payload.movies : [];
+  };
+
+  const mergedSeriesList: SeriesItem[] = [];
+  const seenSeriesIds = new Set<string>();
+  for (const ser of [
+    ...extractSeries(remoteAppSeries),
+    ...extractSeries(localAppSeries),
+    ...extractSeries(remoteSeriesBulk),
+    ...extractSeries(localSeriesBulk),
+    ...extractSeries(remoteSeries),
+  ]) {
+    if (!ser?.id || !ser?.title || !Array.isArray(ser.seasons) || seenSeriesIds.has(ser.id)) {
+      continue;
+    }
+    seenSeriesIds.add(ser.id);
+    mergedSeriesList.push(ser);
+  }
+  const resolvedRemoteSeries: SeriesItem[] | null =
+    mergedSeriesList.length > 0 ? mergedSeriesList : null;
+
+  const mergedMoviesList: MovieItem[] = [];
+  const seenMovieIds = new Set<string>();
+  for (const mov of [
+    ...extractMovies(remoteAppMovies),
+    ...extractMovies(localAppMovies),
+    ...extractMovies(remoteMoviesBulk),
+    ...extractMovies(localMoviesBulk),
+  ]) {
+    if (!mov?.id || !mov?.title || !mov?.videoUrl || seenMovieIds.has(mov.id)) {
+      continue;
+    }
+    seenMovieIds.add(mov.id);
+    mergedMoviesList.push(mov);
+  }
+  const resolvedRemoteMovies: MovieItem[] | null =
+    mergedMoviesList.length > 0 ? mergedMoviesList : null;
 
   const files = cicFilesRaw.sort(
     (a, b) => (FILE_PRIORITY[a.name] ?? 50) - (FILE_PRIORITY[b.name] ?? 50)
@@ -335,26 +457,46 @@ export async function syncInternalCatalog(
   const fuentesRegistry = remoteAppFuentes?.listas?.length
     ? remoteAppFuentes
     : localFuentes;
-  const declaredExternalUrls = new Map<string, string>();
-  declaredExternalUrls.set(TDT_CHANNELS_URL, 'TDTChannels');
+  const phase1ExternalUrls = new Map<string, string>();
+  const phase2ExternalUrls = new Map<string, string>();
+  phase1ExternalUrls.set(TDT_CHANNELS_URL, 'TDTChannels');
   if (Array.isArray(fuentesRegistry?.listas)) {
     for (const item of fuentesRegistry.listas) {
       if (item.activa === false) continue;
       const u = item.url?.trim();
-      if (u && (u.startsWith('http://') || u.startsWith('https://'))) {
-        declaredExternalUrls.set(u, item.nombre?.trim() || 'Lista externa');
+      if (!u || (!u.startsWith('http://') && !u.startsWith('https://'))) continue;
+      const label = item.nombre?.trim() || 'Lista externa';
+      if (item.fase === 2) {
+        if (!phase1ExternalUrls.has(u)) {
+          phase2ExternalUrls.set(u, label);
+        }
+      } else {
+        phase1ExternalUrls.set(u, label);
       }
     }
   }
 
-  // Combinar archivos .m3u/.m3u8 de la carpeta public/listas y listas del repo de la app
-  const appRepoListFiles = [...appPublicFiles, ...appRootListFiles];
+  // Combinar archivos .m3u/.m3u8 de la carpeta public/listas y listas del repo de la app (priorizando ligeros en Fase 1)
+  const appRepoAllFiles = [...appPublicFiles, ...appRootListFiles];
+  const appRepoLightFiles = appRepoAllFiles.filter(
+    (f) => !HEAVY_LIST_FILENAMES.has(f.name)
+  );
+  const appRepoHeavyFiles = appRepoAllFiles.filter((f) =>
+    HEAVY_LIST_FILENAMES.has(f.name)
+  );
+
   const localBundledFiles =
     typeof __LOCAL_LIST_FILES__ !== 'undefined' && Array.isArray(__LOCAL_LIST_FILES__)
       ? __LOCAL_LIST_FILES__
       : [];
+  const localLightFiles = localBundledFiles.filter(
+    (f) => !HEAVY_LIST_FILENAMES.has(f)
+  );
+  const localHeavyFiles = localBundledFiles.filter((f) =>
+    HEAVY_LIST_FILENAMES.has(f)
+  );
 
-  // Descargar en paralelo listas ligeras, URLs de fuentes.json y archivos de public/listas
+  // Descargar en paralelo listas ligeras, URLs Fase 1 de fuentes.json y archivos ligeros de public/listas
   const [lightM3uTexts, externalUrlTexts, appRepoM3uTexts, localRepoM3uTexts] =
     await Promise.all([
       Promise.all(
@@ -364,21 +506,21 @@ export async function syncInternalCatalog(
         }))
       ),
       Promise.all(
-        Array.from(declaredExternalUrls.entries()).map(async ([url, label]) => ({
+        Array.from(phase1ExternalUrls.entries()).map(async ([url, label]) => ({
           label,
           text: await fetchTextOptional(url),
         }))
       ),
       Promise.all(
-        appRepoListFiles.map(async (file) => ({
+        appRepoLightFiles.map(async (file) => ({
           name: file.name,
           text: await fetchTextOptional(file.download_url),
         }))
       ),
       Promise.all(
-        localBundledFiles.map(async (fileName) => ({
+        localLightFiles.map(async (fileName) => ({
           name: fileName,
-          text: await fetchTextOptional(`/listas/${fileName}`),
+          text: await fetchTextOptional(`/listas/${encodeURIComponent(fileName)}`),
         }))
       ),
     ]);
@@ -471,8 +613,11 @@ export async function syncInternalCatalog(
   }
 
   // Entregar Fase 1 inmediatamente para arranque instantáneo en BoxTV
-  if (onPartialResult && allChannels.length > 0) {
-    onPartialResult([...allChannels], Array.isArray(remoteSeries) ? remoteSeries : null);
+  if (
+    onPartialResult &&
+    (allChannels.length > 0 || resolvedRemoteSeries || resolvedRemoteMovies)
+  ) {
+    onPartialResult([...allChannels], resolvedRemoteSeries, resolvedRemoteMovies);
   }
 
   // FASE 2 (Completa): procesar archivos grandes de forma secuencial para evitar picos de RAM en BoxTV de 1 GB
@@ -482,19 +627,31 @@ export async function syncInternalCatalog(
   const maxChannelBudget = isLowRamDevice ? 18000 : Infinity;
 
   const emitProgress = () => {
-    if (onPartialResult && allChannels.length > 0) {
-      onPartialResult(
-        allChannels.slice(),
-        Array.isArray(remoteSeries) ? remoteSeries : null
-      );
+    if (
+      onPartialResult &&
+      (allChannels.length > 0 || resolvedRemoteSeries || resolvedRemoteMovies)
+    ) {
+      onPartialResult(allChannels.slice(), resolvedRemoteSeries, resolvedRemoteMovies);
     }
   };
 
-  // 2a. Lista_Base.m3u
-  for (const file of heavyBaseFiles) {
-    if (allChannels.length >= maxChannelBudget || !file.download_url) break;
+  // 2a. Listas pesadas secuenciales (Lista_Base.m3u, iptv-org Global / URLs Fase 2)
+  const heavySources: Array<{ name: string; url: string }> = [
+    ...Array.from(phase2ExternalUrls.entries()).map(([url, label]) => ({
+      name: label,
+      url,
+    })),
+    ...heavyBaseFiles.map((f) => ({ name: f.name, url: f.download_url })),
+    ...appRepoHeavyFiles.map((f) => ({ name: f.name, url: f.download_url })),
+    ...localHeavyFiles.map((f) => ({
+      name: f,
+      url: `/listas/${encodeURIComponent(f)}`,
+    })),
+  ];
+  for (const file of heavySources) {
+    if (allChannels.length >= maxChannelBudget || !file.url) break;
     await yieldFrame();
-    const text = await fetchTextOptional(file.download_url);
+    const text = await fetchTextOptional(file.url);
     if (!text) continue;
     const parsed = parseM3UContent(text, `cat-${file.name}`, cursor, file.name);
     for (const ch of parsed) {
@@ -589,7 +746,8 @@ export async function syncInternalCatalog(
 
   return {
     channels: allChannels,
-    series: Array.isArray(remoteSeries) ? remoteSeries : null,
+    series: resolvedRemoteSeries,
+    movies: resolvedRemoteMovies,
     commitSha: combinedSha || `ts-${Date.now()}`,
     updated: true,
   };

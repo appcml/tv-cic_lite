@@ -188,29 +188,22 @@ export function LiveTvView({
                 return (
                   <div
                     key={ch.id}
-                    className="rounded-lg bg-[#121927] border border-slate-800 hover:border-slate-600 p-3 flex flex-col justify-between gap-2"
+                    className="rounded-lg bg-[#121927] border border-slate-800 hover:border-slate-600 p-3 flex flex-col justify-between gap-2.5"
                   >
                     <div className="flex items-start justify-between gap-2">
                       <button
                         type="button"
                         onClick={() => onPlayChannel(ch)}
-                        className="tv-focusable text-left flex items-center gap-2.5 flex-1 min-w-0 rounded"
+                        className="tv-focusable flex items-center gap-2 min-w-0 rounded text-left"
                       >
                         <ChannelLogo src={ch.logo} name={ch.name} size="md" />
-                        <div className="min-w-0 flex-1 space-y-0.5">
-                          <div className="flex items-center gap-1.5 text-[11px] text-slate-400">
-                            <span className="font-mono-num font-semibold text-amber-400 shrink-0">
-                              {ch.number}
-                            </span>
-                            <span aria-hidden="true">·</span>
-                            <span className="truncate">{ch.category}</span>
-                          </div>
-                          <h3 className="font-display text-sm font-semibold text-white truncate">
-                            {ch.name}
-                          </h3>
-                          <p className="text-[11px] text-slate-400 truncate">
-                            {ch.currentProgram}
-                          </p>
+                        <div className="min-w-0">
+                          <span className="font-mono-num text-[11px] font-semibold text-amber-400 block">
+                            {ch.number}
+                          </span>
+                          <span className="text-[11px] text-slate-400 block truncate">
+                            {ch.category}
+                          </span>
                         </div>
                       </button>
 
@@ -231,6 +224,19 @@ export function LiveTvView({
                         <Star className={`w-3.5 h-3.5 ${isFav ? 'fill-current' : ''}`} />
                       </button>
                     </div>
+
+                    <button
+                      type="button"
+                      onClick={() => onPlayChannel(ch)}
+                      className="tv-focusable text-left w-full min-w-0 space-y-0.5 rounded"
+                    >
+                      <h3 className="font-display text-sm font-semibold text-white truncate">
+                        {ch.name}
+                      </h3>
+                      <p className="text-[11px] text-slate-400 truncate">
+                        {ch.currentProgram}
+                      </p>
+                    </button>
 
                     <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-800/80">
                       <span className="font-mono-num text-[11px] text-slate-400 truncate">

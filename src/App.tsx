@@ -1,10 +1,11 @@
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { BUILTIN_CHANNELS, BUILTIN_SERIES } from './data/catalog';
+import { BUILTIN_CHANNELS, BUILTIN_MOVIES, BUILTIN_SERIES } from './data/catalog';
 import type {
   BoxSettings,
   Channel,
   CustomPlaylist,
   Episode,
+  MovieItem,
   NavSection,
   PlaybackTarget,
   SeriesItem,
@@ -34,6 +35,7 @@ import { Sidebar } from './components/Sidebar';
 import { HomeView } from './components/HomeView';
 import { LiveTvView } from './components/LiveTvView';
 import { SeriesView } from './components/SeriesView';
+import { MoviesView } from './components/MoviesView';
 import { FavoritesView } from './components/FavoritesView';
 import { SettingsView } from './components/SettingsView';
 import { RemotePad } from './components/RemotePad';
@@ -48,6 +50,7 @@ const SECTION_TITLES: Record<NavSection, string> = {
   home: 'Inicio',
   live: 'TV en Vivo',
   series: 'Series',
+  movies: 'Películas',
   favorites: 'Favoritos',
   settings: 'Ajustes BoxTV',
 };
@@ -55,6 +58,7 @@ const SECTION_TITLES: Record<NavSection, string> = {
 export default function App() {
   const [section, setSection] = useState<NavSection>('home');
   const [selectedSeries, setSelectedSeries] = useState<SeriesItem | null>(null);
+  const [selectedMovie, setSelectedMovie] = useState<MovieItem | null>(null);
   const [playback, setPlayback] = useState<PlaybackTarget | null>(null);
 
   const [settings, setSettings] = useState<BoxSettings>(() => loadSettings());
@@ -69,6 +73,7 @@ export default function App() {
   const [customChannels, setCustomChannels] = useState<Channel[]>([]);
   const [remoteChannels, setRemoteChannels] = useState<Channel[]>([]);
   const [remoteSeries, setRemoteSeries] = useState<SeriesItem[]>([]);
+  const [remoteMovies, setRemoteMovies] = useState<MovieItem[]>([]);
   const [isSyncing, setIsSyncing] = useState(false);
 
   const syncInFlightRef = useRef(false);
@@ -93,11 +98,14 @@ export default function App() {
           currentMeta,
           forceRefresh || needsInitialLoad,
           1,
-          (partialChannels, partialSeries) => {
+          (partialChannels, partialSeries, partialMovies) => {
             setRemoteChannels(partialChannels);
             remoteChannelsCountRef.current = partialChannels.length;
             if (partialSeries) {
               setRemoteSeries(partialSeries);
+            }
+            if (partialMovies) {
+              setRemoteMovies(partialMovies);
             }
           }
         );
@@ -108,6 +116,9 @@ export default function App() {
           remoteChannelsCountRef.current = result.channels.length;
           if (result.series) {
             setRemoteSeries(result.series);
+          }
+          if (result.movies) {
+            setRemoteMovies(result.movies);
           }
           const nextMeta: SyncMetadata = {
             lastCommitSha: result.commitSha,
@@ -271,6 +282,13 @@ export default function App() {
     return [...BUILTIN_SERIES, ...extras];
   }, [remoteSeries]);
 
+  const allMovies = useMemo(() => {
+    if (remoteMovies.length === 0) return BUILTIN_MOVIES;
+    const seenIds = new Set(BUILTIN_MOVIES.map((m) => m.id));
+    const extras = remoteMovies.filter((m) => m?.id && !seenIds.has(m.id));
+    return [...BUILTIN_MOVIES, ...extras];
+  }, [remoteMovies]);
+
   const recentHistory = useMemo(
     () => Object.values(progressMap).sort((a, b) => b.updatedAt - a.updatedAt),
     [progressMap]
@@ -300,6 +318,10 @@ export default function App() {
 
   const handlePlayEpisode = useCallback(
     (series: SeriesItem, seasonNumber: number, episode: Episode) => {
+      const mergedSubs = [
+        ...(episode.subtitleTracks ?? []),
+        ...(series.subtitleTracks ?? []),
+      ];
       setPlayback({
         type: 'episode',
         id: episode.id,
@@ -307,9 +329,13 @@ export default function App() {
         subtitle: episode.title,
         streamUrl: episode.videoUrl,
         isHls: episode.isHls,
+        imdbId: episode.imdbId || series.imdbId,
+        language: series.language,
+        subtitleTracks: mergedSubs.length > 0 ? mergedSubs : undefined,
         series,
         episode,
         seasonNumber,
+        episodeNumber: episode.number,
       });
     },
     []
@@ -327,6 +353,21 @@ export default function App() {
     [handlePlayEpisode]
   );
 
+  const handlePlayMovie = useCallback((movie: MovieItem) => {
+    setPlayback({
+      type: 'movie',
+      id: movie.id,
+      title: movie.title,
+      subtitle: `${movie.genre} · ${movie.durationLabel}`,
+      streamUrl: movie.videoUrl,
+      isHls: movie.isHls,
+      imdbId: movie.imdbId,
+      language: movie.language,
+      subtitleTracks: movie.subtitleTracks,
+      movie,
+    });
+  }, []);
+
   const handleSaveProgress = useCallback(
     (seconds: number, duration: number) => {
       if (!playback) return;
@@ -340,6 +381,7 @@ export default function App() {
         updatedAt: Date.now(),
         seriesId: playback.series?.id,
         episodeId: playback.episode?.id,
+        movieId: playback.movie?.id,
         channelId: playback.channel?.id,
       };
       const updated = saveProgressEntry(entry);
@@ -396,6 +438,11 @@ export default function App() {
         if (found) handlePlayChannel(found);
         return;
       }
+      if (entry.type === 'movie' && entry.movieId) {
+        const mov = allMovies.find((m) => m.id === entry.movieId);
+        if (mov) handlePlayMovie(mov);
+        return;
+      }
       if (entry.type === 'episode' && entry.seriesId && entry.episodeId) {
         const ser = allSeries.find((s) => s.id === entry.seriesId);
         if (!ser) return;
@@ -408,7 +455,7 @@ export default function App() {
         }
       }
     },
-    [allChannels, allSeries, handlePlayChannel, handlePlayEpisode]
+    [allChannels, allMovies, allSeries, handlePlayChannel, handlePlayEpisode, handlePlayMovie]
   );
 
   const handleClearCache = useCallback(() => {
@@ -427,10 +474,14 @@ export default function App() {
       setSelectedSeries(null);
       return;
     }
+    if (section === 'movies' && selectedMovie) {
+      setSelectedMovie(null);
+      return;
+    }
     if (section !== 'home') {
       setSection('home');
     }
-  }, [playback, section, selectedSeries]);
+  }, [playback, section, selectedMovie, selectedSeries]);
 
   // Navegación global D-Pad con flechas del teclado / control remoto BoxTV
   useEffect(() => {
@@ -467,6 +518,9 @@ export default function App() {
     if (next !== 'series') {
       setSelectedSeries(null);
     }
+    if (next !== 'movies') {
+      setSelectedMovie(null);
+    }
   };
 
   return (
@@ -476,6 +530,8 @@ export default function App() {
         onSelect={handleSelectSection}
         favoritesCount={favorites.length}
         channelsCount={allChannels.length}
+        seriesCount={allSeries.length}
+        moviesCount={allMovies.length}
       />
 
       <div className="flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden pb-14 md:pb-0">
@@ -488,6 +544,8 @@ export default function App() {
             <span className="hidden md:inline text-sm font-medium text-slate-300 truncate">
               {selectedSeries && section === 'series'
                 ? `Series / ${selectedSeries.title}`
+                : selectedMovie && section === 'movies'
+                ? `Películas / ${selectedMovie.title}`
                 : SECTION_TITLES[section]}
             </span>
           </div>
@@ -511,6 +569,7 @@ export default function App() {
             <HomeView
               featuredSeries={allSeries[0]}
               seriesList={allSeries}
+              moviesList={allMovies}
               channels={allChannels}
               recentHistory={recentHistory}
               onPlaySeriesEpisode={handlePlaySeriesDefault}
@@ -518,9 +577,14 @@ export default function App() {
                 setSelectedSeries(series);
                 setSection('series');
               }}
+              onOpenMovie={(movie) => {
+                setSelectedMovie(movie);
+                setSection('movies');
+              }}
               onPlayChannel={handlePlayChannel}
               onNavigateLive={() => handleSelectSection('live')}
               onNavigateSeries={() => handleSelectSection('series')}
+              onNavigateMovies={() => handleSelectSection('movies')}
               onResumeEntry={handleResumeEntry}
             />
           )}
@@ -547,15 +611,32 @@ export default function App() {
             />
           )}
 
+          {section === 'movies' && (
+            <MoviesView
+              moviesList={allMovies}
+              selectedMovie={selectedMovie}
+              favorites={favorites}
+              progressMap={progressMap}
+              onSelectMovie={setSelectedMovie}
+              onPlayMovie={handlePlayMovie}
+              onToggleFavorite={handleToggleFavorite}
+            />
+          )}
+
           {section === 'favorites' && (
             <FavoritesView
               channels={allChannels}
               seriesList={allSeries}
+              moviesList={allMovies}
               favorites={favorites}
               onPlayChannel={handlePlayChannel}
               onOpenSeries={(series) => {
                 setSelectedSeries(series);
                 setSection('series');
+              }}
+              onOpenMovie={(movie) => {
+                setSelectedMovie(movie);
+                setSection('movies');
               }}
               onToggleFavorite={handleToggleFavorite}
               onGoToLive={() => handleSelectSection('live')}

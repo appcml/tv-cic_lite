@@ -12,6 +12,18 @@ export interface Channel {
   currentProgram: string;
   nextProgram: string;
   resolutionHint: string;
+  logo?: string;
+}
+
+export interface CustomPlaylist {
+  id: string;
+  name: string;
+  url: string;
+  enabled: boolean;
+  addedAt: number;
+  channelCount?: number;
+  lastSyncedAt?: number;
+  lastError?: string;
 }
 
 export interface Episode {

@@ -1,0 +1,9 @@
+{
+  "listas": [
+    {
+      "nombre": "TDTChannels TV (M3U)",
+      "url": "https://www.tdtchannels.com/lists/tv.m3u",
+      "activa": true
+    }
+  ]
+}

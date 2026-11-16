@@ -1,6 +1,7 @@
 import React from 'react';
 import { Play, Star, Tv, Film } from 'lucide-react';
 import type { Channel, SeriesItem } from '../types';
+import { ChannelLogo } from './ChannelLogo';
 
 interface FavoritesViewProps {
   channels: Channel[];
@@ -73,17 +74,20 @@ export function FavoritesView({
                     <button
                       type="button"
                       onClick={() => onPlayChannel(ch)}
-                      className="tv-focusable text-left min-w-0 space-y-0.5 rounded"
+                      className="tv-focusable text-left flex items-center gap-2.5 min-w-0 rounded"
                     >
-                      <div className="text-[11px] text-slate-400 truncate">
-                        <span className="font-mono-num text-amber-400 font-semibold">
-                          {ch.number}
-                        </span>{' '}
-                        · {ch.category}
+                      <ChannelLogo src={ch.logo} name={ch.name} size="sm" />
+                      <div className="min-w-0 flex-1 space-y-0.5">
+                        <div className="text-[11px] text-slate-400 truncate">
+                          <span className="font-mono-num text-amber-400 font-semibold">
+                            {ch.number}
+                          </span>{' '}
+                          · {ch.category}
+                        </div>
+                        <p className="font-display text-sm font-semibold text-white truncate">
+                          {ch.name}
+                        </p>
                       </div>
-                      <p className="font-display text-sm font-semibold text-white truncate">
-                        {ch.name}
-                      </p>
                     </button>
                     <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-800/80">
                       <button

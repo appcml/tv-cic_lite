@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Play, Star, Search, Tv, ArrowUp } from 'lucide-react';
 import type { Channel } from '../types';
+import { ChannelLogo } from './ChannelLogo';
 
 interface LiveTvViewProps {
   channels: Channel[];
@@ -193,21 +194,24 @@ export function LiveTvView({
                       <button
                         type="button"
                         onClick={() => onPlayChannel(ch)}
-                        className="tv-focusable text-left flex-1 min-w-0 space-y-0.5 rounded"
+                        className="tv-focusable text-left flex items-center gap-2.5 flex-1 min-w-0 rounded"
                       >
-                        <div className="flex items-center gap-1.5 text-[11px] text-slate-400">
-                          <span className="font-mono-num font-semibold text-amber-400 shrink-0">
-                            {ch.number}
-                          </span>
-                          <span aria-hidden="true">·</span>
-                          <span className="truncate">{ch.category}</span>
+                        <ChannelLogo src={ch.logo} name={ch.name} size="md" />
+                        <div className="min-w-0 flex-1 space-y-0.5">
+                          <div className="flex items-center gap-1.5 text-[11px] text-slate-400">
+                            <span className="font-mono-num font-semibold text-amber-400 shrink-0">
+                              {ch.number}
+                            </span>
+                            <span aria-hidden="true">·</span>
+                            <span className="truncate">{ch.category}</span>
+                          </div>
+                          <h3 className="font-display text-sm font-semibold text-white truncate">
+                            {ch.name}
+                          </h3>
+                          <p className="text-[11px] text-slate-400 truncate">
+                            {ch.currentProgram}
+                          </p>
                         </div>
-                        <h3 className="font-display text-sm font-semibold text-white truncate">
-                          {ch.name}
-                        </h3>
-                        <p className="text-[11px] text-slate-400 truncate">
-                          {ch.currentProgram}
-                        </p>
                       </button>
 
                       <button

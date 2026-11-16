@@ -49,6 +49,9 @@ const GROUP_TRANSLATIONS: Record<string, string> = {
   entertainment: 'Entretenimiento',
   entretenimiento: 'Entretenimiento',
   general: 'General',
+  generalistas: 'General',
+  informativos: 'Noticias',
+  infantiles: 'Infantil',
   family: 'Familiar',
   comedy: 'Entretenimiento',
   religious: 'Religión',
@@ -210,6 +213,7 @@ export function parseM3UContent(
   let pendingGroup = '';
   let pendingLang = '';
   let pendingCountry = '';
+  let pendingLogo = '';
   let hasPendingMeta = false;
   let index = startNumber;
 
@@ -234,6 +238,7 @@ export function parseM3UContent(
       pendingGroup = extractAttr(raw, 'group-title');
       pendingLang = extractAttr(raw, 'tvg-language') || 'Español';
       pendingCountry = extractAttr(raw, 'tvg-country') || 'TV';
+      pendingLogo = extractAttr(raw, 'tvg-logo') || extractAttr(raw, 'logo');
       hasPendingMeta = true;
       continue;
     }
@@ -268,6 +273,7 @@ export function parseM3UContent(
         currentProgram: `En emisión · ${category}`,
         nextProgram: 'Programación continua',
         resolutionHint: isHlsStream(raw) ? 'Adaptativa' : 'Directa',
+        logo: hasPendingMeta && pendingLogo ? pendingLogo : undefined,
       });
 
       index += 1;

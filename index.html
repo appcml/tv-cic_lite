@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="es" class="dark">
+<html lang="es" class="dark" style="background-color: #0B0F17;">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -22,10 +22,91 @@
       href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Outfit:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
       rel="stylesheet"
     />
+    <style>
+      html, body, #root {
+        background-color: #0B0F17;
+        color: #f1f5f9;
+        margin: 0;
+        height: 100%;
+      }
+    </style>
   </head>
-  <body class="bg-[#0B0F17] text-slate-100 antialiased selection:bg-amber-500/30 selection:text-amber-200">
-    <div id="root"></div>
+  <body style="background-color: #0B0F17; color: #f1f5f9;" class="bg-[#0B0F17] text-slate-100 antialiased selection:bg-amber-500/30 selection:text-amber-200">
+    <div id="root">
+      <div id="viatv-boot-screen" style="height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#0B0F17;color:#f1f5f9;font-family:system-ui,-apple-system,sans-serif;padding:24px;text-align:center;">
+        <div style="font-size:20px;font-weight:700;margin-bottom:8px;">VíaTV Lite</div>
+        <div id="viatv-boot-msg" style="font-size:13px;color:#94a3b8;">Iniciando interfaz ligera...</div>
+      </div>
+    </div>
+    <script>
+      (function () {
+        if (typeof window !== 'undefined' && typeof window.globalThis === 'undefined') {
+          window.globalThis = window;
+        }
+        if (typeof Promise !== 'undefined' && !Promise.allSettled) {
+          Promise.allSettled = function (promises) {
+            return Promise.all(
+              Array.prototype.map.call(promises, function (p) {
+                return Promise.resolve(p).then(
+                  function (value) { return { status: 'fulfilled', value: value }; },
+                  function (reason) { return { status: 'rejected', reason: reason }; }
+                );
+              })
+            );
+          };
+        }
+        if (!Object.fromEntries) {
+          Object.fromEntries = function (entries) {
+            var obj = {};
+            if (!entries) return obj;
+            for (var i = 0; i < entries.length; i++) {
+              obj[entries[i][0]] = entries[i][1];
+            }
+            return obj;
+          };
+        }
+        if (!Array.prototype.flat) {
+          Array.prototype.flat = function (depth) {
+            var d = depth === undefined ? 1 : Number(depth);
+            var out = [];
+            for (var i = 0; i < this.length; i++) {
+              if (Array.isArray(this[i]) && d > 0) {
+                out = out.concat(this[i].flat(d - 1));
+              } else {
+                out.push(this[i]);
+              }
+            }
+            return out;
+          };
+        }
+        if (typeof crypto !== 'undefined' && !crypto.randomUUID) {
+          crypto.randomUUID = function () {
+            return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function (c) {
+              var r = (Math.random() * 16) | 0;
+              var v = c === 'x' ? r : (r & 0x3) | 0x8;
+              return v.toString(16);
+            });
+          };
+        }
+        function showBootFallback(detail) {
+          var msg = document.getElementById('viatv-boot-msg');
+          var screen = document.getElementById('viatv-boot-screen');
+          if (!msg || !screen) return;
+          msg.style.color = '#fbbf24';
+          msg.innerHTML = 'No se pudo iniciar en este dispositivo.<br><span style="color:#cbd5e1;font-size:12px;">' + (detail || 'WebView del sistema desactualizado o memoria insuficiente.') + '</span><br><br><button onclick="location.reload()" style="background:#f59e0b;color:#0B0F17;border:0;border-radius:8px;padding:8px 16px;font-weight:600;cursor:pointer;">Reintentar</button>';
+        }
+        window.addEventListener('error', function (e) {
+          if (document.getElementById('viatv-boot-screen')) {
+            showBootFallback(e && e.message ? String(e.message) : 'Error de arranque');
+          }
+        });
+        window.setTimeout(function () {
+          if (document.getElementById('viatv-boot-screen')) {
+            showBootFallback('Tiempo de carga agotado. Actualiza "Android System WebView" en Play Store si usas un BoxTV antiguo.');
+          }
+        }, 12000);
+      })();
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
-

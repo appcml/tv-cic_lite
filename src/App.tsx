@@ -1,8 +1,9 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BUILTIN_CHANNELS, BUILTIN_SERIES } from './data/catalog';
 import type {
   BoxSettings,
   Channel,
+  CustomPlaylist,
   Episode,
   NavSection,
   PlaybackTarget,
@@ -12,16 +13,22 @@ import type {
 } from './types';
 import {
   clearAllCache,
+  loadCustomPlaylists,
   loadFavorites,
   loadProgress,
   loadSettings,
   loadSyncMeta,
+  saveCustomPlaylists,
   saveFavorites,
   saveProgressEntry,
   saveSettings,
   saveSyncMeta,
 } from './utils/storage';
-import { DAILY_SCAN_INTERVAL_MS, syncInternalCatalog } from './utils/repoSync';
+import {
+  DAILY_SCAN_INTERVAL_MS,
+  syncCustomPlaylists,
+  syncInternalCatalog,
+} from './utils/repoSync';
 import { moveFocusInDirection } from './utils/dpadNavigation';
 import { Sidebar } from './components/Sidebar';
 import { HomeView } from './components/HomeView';
@@ -29,10 +36,13 @@ import { LiveTvView } from './components/LiveTvView';
 import { SeriesView } from './components/SeriesView';
 import { FavoritesView } from './components/FavoritesView';
 import { SettingsView } from './components/SettingsView';
-import { VideoPlayer } from './components/VideoPlayer';
 import { RemotePad } from './components/RemotePad';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { useOnlineStatus } from './hooks/useOnlineStatus';
+
+const VideoPlayer = lazy(() =>
+  import('./components/VideoPlayer').then((m) => ({ default: m.VideoPlayer }))
+);
 
 const SECTION_TITLES: Record<NavSection, string> = {
   home: 'Inicio',
@@ -53,6 +63,10 @@ export default function App() {
     loadProgress()
   );
   const [syncMeta, setSyncMeta] = useState<SyncMetadata | null>(() => loadSyncMeta());
+  const [customPlaylists, setCustomPlaylists] = useState<CustomPlaylist[]>(() =>
+    loadCustomPlaylists()
+  );
+  const [customChannels, setCustomChannels] = useState<Channel[]>([]);
   const [remoteChannels, setRemoteChannels] = useState<Channel[]>([]);
   const [remoteSeries, setRemoteSeries] = useState<SeriesItem[]>([]);
   const [isSyncing, setIsSyncing] = useState(false);
@@ -121,9 +135,68 @@ export default function App() {
     []
   );
 
+  const refreshCustomPlaylists = useCallback(
+    async (listsToSync: CustomPlaylist[]) => {
+      if (listsToSync.length === 0) {
+        setCustomChannels([]);
+        return;
+      }
+      try {
+        const res = await syncCustomPlaylists(listsToSync);
+        setCustomChannels(res.channels);
+        setCustomPlaylists(res.updatedLists);
+        saveCustomPlaylists(res.updatedLists);
+      } catch {
+        // Conserva la lista actual si falla la red temporalmente
+      }
+    },
+    []
+  );
+
+  const handleAddCustomPlaylist = useCallback(
+    async (name: string, url: string) => {
+      const cleanUrl = url.trim();
+      const newEntry: CustomPlaylist = {
+        id: `pl-${Date.now()}`,
+        name: name.trim() || 'Lista personalizada',
+        url: cleanUrl,
+        enabled: true,
+        addedAt: Date.now(),
+      };
+      const next = [...customPlaylists, newEntry];
+      setCustomPlaylists(next);
+      saveCustomPlaylists(next);
+      await refreshCustomPlaylists(next);
+    },
+    [customPlaylists, refreshCustomPlaylists]
+  );
+
+  const handleToggleCustomPlaylist = useCallback(
+    async (id: string) => {
+      const next = customPlaylists.map((p) =>
+        p.id === id ? { ...p, enabled: !p.enabled } : p
+      );
+      setCustomPlaylists(next);
+      saveCustomPlaylists(next);
+      await refreshCustomPlaylists(next);
+    },
+    [customPlaylists, refreshCustomPlaylists]
+  );
+
+  const handleRemoveCustomPlaylist = useCallback(
+    async (id: string) => {
+      const next = customPlaylists.filter((p) => p.id !== id);
+      setCustomPlaylists(next);
+      saveCustomPlaylists(next);
+      await refreshCustomPlaylists(next);
+    },
+    [customPlaylists, refreshCustomPlaylists]
+  );
+
   // Escaneo automático al iniciar + revisión diaria (24 h) o al detectar cambios en el repositorio
   useEffect(() => {
     runSilentSync(false);
+    refreshCustomPlaylists(loadCustomPlaylists());
 
     const dailyTimer = window.setInterval(() => {
       runSilentSync(false);
@@ -163,11 +236,33 @@ export default function App() {
   }, []);
 
   const allChannels = useMemo(() => {
-    if (remoteChannels.length === 0) return BUILTIN_CHANNELS;
-    const seen = new Set(remoteChannels.map((c) => c.streamUrl));
-    const extras = BUILTIN_CHANNELS.filter((c) => !seen.has(c.streamUrl));
-    return [...remoteChannels, ...extras];
-  }, [remoteChannels]);
+    const base = remoteChannels.length > 0 ? remoteChannels : BUILTIN_CHANNELS;
+    if (customChannels.length === 0 && remoteChannels.length > 0) {
+      const seen = new Set(remoteChannels.map((c) => c.streamUrl));
+      const extras = BUILTIN_CHANNELS.filter((c) => !seen.has(c.streamUrl));
+      return [...remoteChannels, ...extras];
+    }
+    const merged: Channel[] = [];
+    const seen = new Set<string>();
+    for (const c of customChannels) {
+      if (!c.streamUrl || seen.has(c.streamUrl)) continue;
+      seen.add(c.streamUrl);
+      merged.push(c);
+    }
+    for (const c of base) {
+      if (!c.streamUrl || seen.has(c.streamUrl)) continue;
+      seen.add(c.streamUrl);
+      merged.push(c);
+    }
+    if (remoteChannels.length > 0) {
+      for (const c of BUILTIN_CHANNELS) {
+        if (!c.streamUrl || seen.has(c.streamUrl)) continue;
+        seen.add(c.streamUrl);
+        merged.push(c);
+      }
+    }
+    return merged;
+  }, [customChannels, remoteChannels]);
 
   const allSeries = useMemo(() => {
     if (remoteSeries.length === 0) return BUILTIN_SERIES;
@@ -375,7 +470,7 @@ export default function App() {
   };
 
   return (
-    <div className="h-[100dvh] overflow-hidden bg-[#0B0F17] text-slate-100 flex flex-col md:flex-row">
+    <div className="app-shell-height overflow-hidden bg-[#0B0F17] text-slate-100 flex flex-col md:flex-row">
       <Sidebar
         activeSection={section}
         onSelect={handleSelectSection}
@@ -472,8 +567,16 @@ export default function App() {
               settings={settings}
               syncMeta={syncMeta}
               isSyncing={isSyncing}
+              customPlaylists={customPlaylists}
               onUpdateSettings={setSettings}
-              onManualRefresh={() => runSilentSync(true)}
+              onManualRefresh={() => {
+                runSilentSync(true);
+                refreshCustomPlaylists(customPlaylists);
+              }}
+              onAddCustomPlaylist={handleAddCustomPlaylist}
+              onToggleCustomPlaylist={handleToggleCustomPlaylist}
+              onRemoveCustomPlaylist={handleRemoveCustomPlaylist}
+              onRefreshCustomPlaylists={() => refreshCustomPlaylists(customPlaylists)}
               onClearCache={handleClearCache}
             />
           )}
@@ -485,30 +588,38 @@ export default function App() {
       )}
 
       {playback && (
-        <VideoPlayer
-          target={playback}
-          settings={settings}
-          initialTime={progressMap[playback.id]?.seconds ?? 0}
-          onClose={() => setPlayback(null)}
-          onSaveProgress={handleSaveProgress}
-          onPrevChannel={
-            playback.type === 'channel' ? () => handleStepChannel(-1) : undefined
+        <Suspense
+          fallback={
+            <div className="fixed inset-0 z-50 bg-black flex items-center justify-center text-sm text-slate-200">
+              Cargando reproductor...
+            </div>
           }
-          onNextChannel={
-            playback.type === 'channel' ? () => handleStepChannel(1) : undefined
-          }
-          hasNextEpisode={Boolean(nextEpisodeInfo)}
-          onNextEpisode={
-            nextEpisodeInfo
-              ? () =>
-                  handlePlayEpisode(
-                    nextEpisodeInfo.series,
-                    nextEpisodeInfo.seasonNumber,
-                    nextEpisodeInfo.episode
-                  )
-              : undefined
-          }
-        />
+        >
+          <VideoPlayer
+            target={playback}
+            settings={settings}
+            initialTime={progressMap[playback.id]?.seconds ?? 0}
+            onClose={() => setPlayback(null)}
+            onSaveProgress={handleSaveProgress}
+            onPrevChannel={
+              playback.type === 'channel' ? () => handleStepChannel(-1) : undefined
+            }
+            onNextChannel={
+              playback.type === 'channel' ? () => handleStepChannel(1) : undefined
+            }
+            hasNextEpisode={Boolean(nextEpisodeInfo)}
+            onNextEpisode={
+              nextEpisodeInfo
+                ? () =>
+                    handlePlayEpisode(
+                      nextEpisodeInfo.series,
+                      nextEpisodeInfo.seasonNumber,
+                      nextEpisodeInfo.episode
+                    )
+                : undefined
+            }
+          />
+        </Suspense>
       )}
     </div>
   );

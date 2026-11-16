@@ -7,6 +7,14 @@
     color-scheme: dark;
   }
 
+  html,
+  body,
+  #root {
+    background-color: #0b0f17;
+    color: #f1f5f9;
+    height: 100%;
+  }
+
   html[data-scale="large"] {
     font-size: 18px;
   }
@@ -19,6 +27,11 @@
     font-family: "JetBrains Mono", ui-monospace, monospace;
     font-variant-numeric: tabular-nums;
   }
+}
+
+.app-shell-height {
+  height: 100vh;
+  height: 100dvh;
 }
 
 /* 10-foot TV Box focus state: unmistakable high-contrast amber ring */

@@ -14,8 +14,19 @@ import {
   SkipForward,
   Sliders,
   AlertTriangle,
+  PictureInPicture2,
 } from 'lucide-react';
 import type { BoxSettings, PlaybackTarget } from '../types';
+
+interface ViaTvNativeBridge {
+  isPipSupported?: () => boolean;
+  setPlaying?: (playing: boolean) => void;
+  enterPip?: () => void;
+}
+
+function getNativeBridge(): ViaTvNativeBridge | undefined {
+  return (window as Window & { ViaTVNative?: ViaTvNativeBridge }).ViaTVNative;
+}
 
 interface VideoPlayerProps {
   target: PlaybackTarget;
@@ -77,6 +88,16 @@ export function VideoPlayer({
   const [selectedQuality, setSelectedQuality] = useState<number>(-1);
   const [showQualityMenu, setShowQualityMenu] = useState(false);
   const [isAudioOnly, setIsAudioOnly] = useState(false);
+  const [isInPip, setIsInPip] = useState(false);
+
+  const nativePipSupported = Boolean(getNativeBridge()?.isPipSupported?.());
+  const browserPipSupported =
+    typeof document !== 'undefined' &&
+    Boolean(
+      (document as Document & { pictureInPictureEnabled?: boolean })
+        .pictureInPictureEnabled
+    );
+  const canPip = nativePipSupported || browserPipSupported;
 
   const wakeControls = useCallback(() => {
     setShowControls(true);
@@ -216,6 +237,15 @@ export function VideoPlayer({
     } else if (target.type === 'channel') {
       onSaveProgress(0, 0);
     }
+    if (hlsRef.current) {
+      hlsRef.current.destroy();
+      hlsRef.current = null;
+    }
+    if (videoRef.current) {
+      videoRef.current.removeAttribute('src');
+      videoRef.current.load();
+    }
+    getNativeBridge()?.setPlaying?.(false);
     if (document.fullscreenElement) {
       document.exitFullscreen().catch(() => undefined);
     }
@@ -252,10 +282,60 @@ export function VideoPlayer({
     wakeControls();
   }, [wakeControls]);
 
+  const handleTogglePip = useCallback(() => {
+    const bridge = getNativeBridge();
+    if (bridge?.isPipSupported?.()) {
+      bridge.setPlaying?.(true);
+      bridge.enterPip?.();
+      return;
+    }
+    const video = videoRef.current as
+      | (HTMLVideoElement & {
+          requestPictureInPicture?: () => Promise<unknown>;
+        })
+      | null;
+    const doc = document as Document & {
+      pictureInPictureElement?: Element | null;
+      exitPictureInPicture?: () => Promise<void>;
+    };
+    if (doc.pictureInPictureElement && doc.exitPictureInPicture) {
+      doc.exitPictureInPicture().catch(() => undefined);
+      return;
+    }
+    if (video?.requestPictureInPicture) {
+      video.requestPictureInPicture().catch(() => undefined);
+    }
+  }, []);
+
+  useEffect(() => {
+    const bridge = getNativeBridge();
+    bridge?.setPlaying?.(isPlaying && !errorMessage);
+    return () => {
+      bridge?.setPlaying?.(false);
+    };
+  }, [errorMessage, isPlaying]);
+
   useEffect(() => {
     const onFsChange = () => setIsFullscreen(Boolean(document.fullscreenElement));
+    const onNativePip = (event: Event) => {
+      const custom = event as CustomEvent<{ active?: boolean }>;
+      setIsInPip(Boolean(custom.detail?.active));
+    };
+    const video = videoRef.current;
+    const onEnterPip = () => setIsInPip(true);
+    const onLeavePip = () => setIsInPip(false);
+
     document.addEventListener('fullscreenchange', onFsChange);
-    return () => document.removeEventListener('fullscreenchange', onFsChange);
+    window.addEventListener('viatv-pip-change', onNativePip);
+    video?.addEventListener('enterpictureinpicture', onEnterPip);
+    video?.addEventListener('leavepictureinpicture', onLeavePip);
+
+    return () => {
+      document.removeEventListener('fullscreenchange', onFsChange);
+      window.removeEventListener('viatv-pip-change', onNativePip);
+      video?.removeEventListener('enterpictureinpicture', onEnterPip);
+      video?.removeEventListener('leavepictureinpicture', onLeavePip);
+    };
   }, []);
 
   // Controles de teclado / control remoto BoxTV dentro del reproductor
@@ -475,12 +555,13 @@ export function VideoPlayer({
         </div>
       )}
 
-      {/* Barra superior OSD */}
-      <div
-        className={`absolute top-0 inset-x-0 bg-gradient-to-b from-black/85 via-black/45 to-transparent p-4 md:p-6 flex items-center justify-between gap-4 ${
-          showControls ? 'opacity-100' : 'opacity-0 pointer-events-none'
-        }`}
-      >
+      {/* Barra superior OSD (oculta automáticamente en ventana flotante PiP) */}
+      {!isInPip && (
+        <div
+          className={`absolute top-0 inset-x-0 bg-gradient-to-b from-black/85 via-black/45 to-transparent p-4 md:p-6 flex items-center justify-between gap-4 ${
+            showControls ? 'opacity-100' : 'opacity-0 pointer-events-none'
+          }`}
+        >
         <div className="flex items-center gap-4 min-w-0">
           <button
             type="button"
@@ -544,14 +625,16 @@ export function VideoPlayer({
             </div>
           )}
         </div>
-      </div>
+        </div>
+      )}
 
       {/* Barra inferior de reproducción */}
-      <div
-        className={`absolute bottom-0 inset-x-0 bg-gradient-to-t from-black/90 via-black/55 to-transparent p-4 md:p-6 space-y-3 ${
-          showControls ? 'opacity-100' : 'opacity-0 pointer-events-none'
-        }`}
-      >
+      {!isInPip && (
+        <div
+          className={`absolute bottom-0 inset-x-0 bg-gradient-to-t from-black/90 via-black/55 to-transparent p-4 md:p-6 space-y-3 ${
+            showControls ? 'opacity-100' : 'opacity-0 pointer-events-none'
+          }`}
+        >
         {target.type === 'episode' && duration > 0 && (
           <div className="flex items-center gap-3">
             <span className="font-mono-num text-xs text-slate-300 w-14 text-right shrink-0">
@@ -652,6 +735,17 @@ export function VideoPlayer({
               }}
               className="w-20 md:w-24 accent-amber-500 cursor-pointer"
             />
+            {canPip && (
+              <button
+                type="button"
+                onClick={handleTogglePip}
+                aria-label="Ventana flotante"
+                className="tv-focusable inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-slate-900/90 border border-slate-700 text-sm text-slate-100 hover:bg-slate-800 whitespace-nowrap"
+              >
+                <PictureInPicture2 className="w-4 h-4 text-amber-400" />
+                <span className="hidden sm:inline">Ventana flotante</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={toggleFullscreen}
@@ -670,6 +764,7 @@ export function VideoPlayer({
           </div>
         </div>
       </div>
+      )}
     </div>
   );
 }

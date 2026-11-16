@@ -1,14 +1,90 @@
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
+import fs from 'fs';
+import { transform as lightningTransform } from 'lightningcss';
 import path from 'path';
-import { defineConfig } from 'vite';
+import postcss from 'postcss';
+import { defineConfig, type Plugin } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
-export default defineConfig(() => {
+/**
+ * Convierte CSS moderno de Tailwind v4 (@layer, oklch, oklab, color-mix, etc.)
+ * a CSS compatible con WebViews antiguas de BoxTV (Android 7/8/9, Chromium 61+).
+ */
+function boxTvCssCompatPlugin(): Plugin {
+  const unwrapLayersPlugin: postcss.Plugin = {
+    postcssPlugin: 'viatv-unwrap-css-layers',
+    Once(root) {
+      root.walkAtRules('layer', (atRule) => {
+        if (!atRule.nodes || atRule.nodes.length === 0) {
+          atRule.remove();
+          return;
+        }
+        atRule.replaceWith(atRule.nodes);
+      });
+    },
+  };
+
   return {
+    name: 'viatv-boxtv-css-compat',
+    apply: 'build',
+    enforce: 'post',
+    async generateBundle(_options, bundle) {
+      for (const fileName of Object.keys(bundle)) {
+        const asset = bundle[fileName];
+        if (asset.type !== 'asset' || !fileName.endsWith('.css')) continue;
+
+        const rawCss =
+          typeof asset.source === 'string'
+            ? asset.source
+            : Buffer.from(asset.source).toString('utf8');
+
+        // 1. Desenvolver bloques @layer manteniendo el orden de cascada para WebView < 99
+        const unlayered = await postcss([unwrapLayersPlugin]).process(rawCss, {
+          from: fileName,
+        });
+
+        // 2. Transformar colores oklch/oklab y propiedades modernas a Chromium 61+
+        const downleveled = lightningTransform({
+          filename: fileName,
+          code: Buffer.from(unlayered.css),
+          minify: true,
+          targets: {
+            chrome: 61 << 16,
+          },
+        });
+
+        asset.source = Buffer.from(downleveled.code).toString('utf8');
+      }
+    },
+  };
+}
+
+export default defineConfig(() => {
+  const localListDir = path.resolve(__dirname, 'public/listas');
+  let localListFiles: string[] = [];
+  try {
+    if (fs.existsSync(localListDir)) {
+      localListFiles = fs
+        .readdirSync(localListDir)
+        .filter((f) => {
+          const lower = f.toLowerCase();
+          return lower.endsWith('.m3u') || lower.endsWith('.m3u8');
+        })
+        .sort();
+    }
+  } catch {
+    localListFiles = [];
+  }
+
+  return {
+    define: {
+      __LOCAL_LIST_FILES__: JSON.stringify(localListFiles),
+    },
     plugins: [
       react(),
       tailwindcss(),
+      boxTvCssCompatPlugin(),
       VitePWA({
         registerType: 'autoUpdate',
         includeAssets: [
@@ -54,6 +130,7 @@ export default defineConfig(() => {
         },
         workbox: {
           globPatterns: ['**/*.{js,css,html,ico,png,svg,jpg,woff,woff2}'],
+          globIgnores: ['**/aistudio/**'],
           maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
           runtimeCaching: [
             {
@@ -92,6 +169,19 @@ export default defineConfig(() => {
         },
       }),
     ],
+    build: {
+      target: 'chrome61',
+      cssTarget: 'chrome61',
+      rolldownOptions: {
+        output: {
+          manualChunks(id: string) {
+            if (id.includes('node_modules/hls.js')) {
+              return 'hls-player';
+            }
+          },
+        },
+      },
+    },
     resolve: {
       alias: {
         '@': path.resolve(__dirname, '.'),

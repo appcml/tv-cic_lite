@@ -1,13 +1,23 @@
 import React, { useState } from 'react';
-import { Trash2, Check, RefreshCw } from 'lucide-react';
-import type { BoxSettings, DefaultQuality, SyncMetadata } from '../types';
+import { Trash2, Check, RefreshCw, Plus, ListVideo } from 'lucide-react';
+import type {
+  BoxSettings,
+  CustomPlaylist,
+  DefaultQuality,
+  SyncMetadata,
+} from '../types';
 
 interface SettingsViewProps {
   settings: BoxSettings;
   syncMeta: SyncMetadata | null;
   isSyncing: boolean;
+  customPlaylists: CustomPlaylist[];
   onUpdateSettings: (next: BoxSettings) => void;
   onManualRefresh: () => void;
+  onAddCustomPlaylist: (name: string, url: string) => Promise<void>;
+  onToggleCustomPlaylist: (id: string) => Promise<void>;
+  onRemoveCustomPlaylist: (id: string) => Promise<void>;
+  onRefreshCustomPlaylists: () => Promise<void>;
   onClearCache: () => void;
 }
 
@@ -15,11 +25,38 @@ export function SettingsView({
   settings,
   syncMeta,
   isSyncing,
+  customPlaylists,
   onUpdateSettings,
   onManualRefresh,
+  onAddCustomPlaylist,
+  onToggleCustomPlaylist,
+  onRemoveCustomPlaylist,
+  onRefreshCustomPlaylists,
   onClearCache,
 }: SettingsViewProps) {
   const [cleared, setCleared] = useState(false);
+  const [listName, setListName] = useState('');
+  const [listUrl, setListUrl] = useState('');
+  const [addingList, setAddingList] = useState(false);
+  const [listError, setListError] = useState<string | null>(null);
+
+  const handleAddListSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const url = listUrl.trim();
+    if (!url.startsWith('http://') && !url.startsWith('https://')) {
+      setListError('Introduce una URL válida que empiece con http:// o https://');
+      return;
+    }
+    setListError(null);
+    setAddingList(true);
+    try {
+      await onAddCustomPlaylist(listName, url);
+      setListName('');
+      setListUrl('');
+    } finally {
+      setAddingList(false);
+    }
+  };
 
   const toggle = (key: keyof BoxSettings) => {
     onUpdateSettings({
@@ -73,6 +110,113 @@ export function SettingsView({
           <RefreshCw className="w-4 h-4" />
           {isSyncing ? 'Buscando cambios...' : 'Buscar actualizaciones'}
         </button>
+      </div>
+
+      {/* Listas M3U / IPTV personalizadas del usuario */}
+      <div className="rounded-xl bg-[#121927] border border-slate-800 p-5 space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="space-y-1">
+            <h2 className="font-display text-base font-semibold text-white flex items-center gap-2">
+              <ListVideo className="w-4 h-4 text-amber-400" />
+              Mis listas M3U / IPTV personalizadas
+            </h2>
+            <p className="text-xs md:text-sm text-slate-400">
+              TDTChannels y tu catálogo principal ya están incluidos. Agrega aquí enlaces{' '}
+              <span className="text-slate-300 font-mono-num">.m3u</span>,{' '}
+              <span className="text-slate-300 font-mono-num">.m3u8</span> o{' '}
+              <span className="text-slate-300 font-mono-num">.json</span> extra al instante.
+            </p>
+          </div>
+          {customPlaylists.length > 0 && (
+            <button
+              type="button"
+              onClick={onRefreshCustomPlaylists}
+              className="tv-focusable inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-xs font-medium text-slate-200 hover:text-white whitespace-nowrap shrink-0"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+              Recargar listas
+            </button>
+          )}
+        </div>
+
+        <form onSubmit={handleAddListSubmit} className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
+          <input
+            type="text"
+            value={listName}
+            onChange={(e) => setListName(e.target.value)}
+            placeholder="Nombre (ej. España / Deportes)"
+            className="tv-focusable sm:col-span-4 px-3 py-2 rounded-lg bg-[#0B0F17] border border-slate-700 text-sm text-white placeholder:text-slate-500"
+          />
+          <input
+            type="url"
+            value={listUrl}
+            onChange={(e) => setListUrl(e.target.value)}
+            placeholder="https://ejemplo.com/lista.m3u8"
+            className="tv-focusable sm:col-span-6 px-3 py-2 rounded-lg bg-[#0B0F17] border border-slate-700 text-sm text-white placeholder:text-slate-500"
+          />
+          <button
+            type="submit"
+            disabled={addingList}
+            className="tv-focusable sm:col-span-2 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold text-xs whitespace-nowrap disabled:opacity-50"
+          >
+            <Plus className="w-4 h-4" />
+            {addingList ? 'Cargando...' : 'Agregar'}
+          </button>
+        </form>
+
+        {listError && (
+          <p className="text-xs text-amber-300">{listError}</p>
+        )}
+
+        {customPlaylists.length > 0 && (
+          <div className="divide-y divide-slate-800/80 border-t border-slate-800/80 pt-2">
+            {customPlaylists.map((pl) => (
+              <div
+                key={pl.id}
+                className="py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+              >
+                <div className="min-w-0 space-y-0.5">
+                  <div className="flex items-center gap-2">
+                    <span className="font-display text-sm font-semibold text-white truncate">
+                      {pl.name}
+                    </span>
+                    {typeof pl.channelCount === 'number' && (
+                      <span className="font-mono-num text-[11px] text-amber-400 shrink-0">
+                        {pl.channelCount} canales
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-[11px] text-slate-400 truncate">{pl.url}</p>
+                  {pl.lastError && (
+                    <p className="text-[11px] text-amber-300">{pl.lastError}</p>
+                  )}
+                </div>
+
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => onToggleCustomPlaylist(pl.id)}
+                    className={`tv-focusable px-3 py-1.5 rounded-md text-xs font-semibold ${
+                      pl.enabled
+                        ? 'bg-amber-500 text-slate-950'
+                        : 'bg-slate-800 border border-slate-700 text-slate-300'
+                    }`}
+                  >
+                    {pl.enabled ? 'Activa' : 'Pausada'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onRemoveCustomPlaylist(pl.id)}
+                    aria-label={`Eliminar lista ${pl.name}`}
+                    className="tv-focusable p-1.5 rounded-md bg-slate-900 border border-slate-700 text-slate-300 hover:text-red-300"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
 
       <div className="rounded-xl bg-[#121927] border border-slate-800 divide-y divide-slate-800">

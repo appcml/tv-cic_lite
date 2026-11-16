@@ -1,6 +1,7 @@
 import React from 'react';
-import { Play, Tv, Info, ChevronRight } from 'lucide-react';
+import { Play, Info, ChevronRight } from 'lucide-react';
 import type { Channel, SeriesItem, WatchProgressEntry } from '../types';
+import { ChannelLogo } from './ChannelLogo';
 
 interface HomeViewProps {
   featuredSeries: SeriesItem;
@@ -153,17 +154,19 @@ export function HomeView({
               key={ch.id}
               type="button"
               onClick={() => onPlayChannel(ch)}
-              className="tv-focusable text-left rounded-lg bg-[#121927] border border-slate-800 hover:border-slate-600 p-3 space-y-1.5"
+              className="tv-focusable text-left rounded-lg bg-[#121927] border border-slate-800 hover:border-slate-600 p-3 space-y-2"
             >
-              <div className="flex items-center justify-between gap-2">
-                <span className="font-mono-num text-xs font-semibold text-amber-400">
-                  Canal {ch.number}
-                </span>
-                <Tv className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+              <div className="flex items-center gap-2.5 min-w-0">
+                <ChannelLogo src={ch.logo} name={ch.name} size="sm" />
+                <div className="min-w-0 flex-1">
+                  <span className="font-mono-num text-[11px] font-semibold text-amber-400 block">
+                    Canal {ch.number}
+                  </span>
+                  <p className="font-display text-sm font-semibold text-white truncate">
+                    {ch.name}
+                  </p>
+                </div>
               </div>
-              <p className="font-display text-sm font-semibold text-white truncate">
-                {ch.name}
-              </p>
               <p className="text-[11px] text-slate-400 truncate">
                 {ch.category} · {ch.language}
               </p>

@@ -1,5 +1,6 @@
 import type {
   BoxSettings,
+  CustomPlaylist,
   SyncMetadata,
   WatchProgressEntry,
 } from '../types';
@@ -9,6 +10,7 @@ const KEYS = {
   FAVORITES: 'viatv_favorites_v1',
   PROGRESS: 'viatv_progress_v1',
   SYNC_META: 'viatv_sync_meta_v1',
+  CUSTOM_PLAYLISTS: 'viatv_custom_playlists_v1',
 };
 
 export const DEFAULT_SETTINGS: BoxSettings = {
@@ -89,6 +91,17 @@ export function loadSyncMeta(): SyncMetadata | null {
 
 export function saveSyncMeta(meta: SyncMetadata): void {
   safeSetItem(KEYS.SYNC_META, JSON.stringify(meta));
+}
+
+export function loadCustomPlaylists(): CustomPlaylist[] {
+  return safeParse<CustomPlaylist[]>(
+    localStorage.getItem(KEYS.CUSTOM_PLAYLISTS),
+    []
+  );
+}
+
+export function saveCustomPlaylists(lists: CustomPlaylist[]): void {
+  safeSetItem(KEYS.CUSTOM_PLAYLISTS, JSON.stringify(lists));
 }
 
 export function clearAllCache(): void {

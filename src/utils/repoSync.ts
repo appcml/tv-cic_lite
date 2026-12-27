@@ -11,6 +11,9 @@ const REPO_BRANCH = 'main';
 const LISTS_FOLDER = 'listas';
 const TDT_CHANNELS_URL = 'https://www.tdtchannels.com/lists/tv.m3u';
 
+// Respeta la subcarpeta de GitHub Pages (en el APK es '/')
+const LOCAL_LISTS = `${import.meta.env.BASE_URL}listas/`;
+
 const APP_REPO_FULL = (import.meta.env.VITE_APP_GITHUB_REPO || '').trim();
 const APP_REPO_BRANCH = (import.meta.env.VITE_APP_GITHUB_BRANCH || 'main').trim();
 
@@ -354,7 +357,7 @@ export async function syncInternalCatalog(
           APP_REPO_BRANCH
         )
       : Promise.resolve(null),
-    fetchLocalJsonOptional<FuentesRegistryJson>('/listas/fuentes.json'),
+    fetchLocalJsonOptional<FuentesRegistryJson>(`${LOCAL_LISTS}fuentes.json`),
     fetchJsonOptional<{ canales?: RepoChannelJson[] }>('canales-lite.json'),
     fetchJsonOptional<{ radios?: RepoChannelJson[] }>('radios-lite.json'),
     fetchJsonOptional<SeriesItem[] | { series?: SeriesItem[] }>('series.json'),
@@ -365,7 +368,7 @@ export async function syncInternalCatalog(
           APP_REPO_BRANCH
         )
       : Promise.resolve(null),
-    fetchLocalJsonOptional<SeriesItem[] | { series?: SeriesItem[] }>('/listas/series.json'),
+    fetchLocalJsonOptional<SeriesItem[] | { series?: SeriesItem[] }>(`${LOCAL_LISTS}series.json`),
     APP_REPO_FULL
       ? fetchJsonOptional<SeriesItem[] | { series?: SeriesItem[] }>(
           'public/listas/series_catalogo.json',
@@ -374,7 +377,7 @@ export async function syncInternalCatalog(
         )
       : Promise.resolve(null),
     fetchLocalJsonOptional<SeriesItem[] | { series?: SeriesItem[] }>(
-      '/listas/series_catalogo.json'
+      `${LOCAL_LISTS}series_catalogo.json`
     ),
     APP_REPO_FULL
       ? fetchJsonOptional<MovieItem[] | { movies?: MovieItem[] }>(
@@ -383,7 +386,7 @@ export async function syncInternalCatalog(
           APP_REPO_BRANCH
         )
       : Promise.resolve(null),
-    fetchLocalJsonOptional<MovieItem[] | { movies?: MovieItem[] }>('/listas/peliculas.json'),
+    fetchLocalJsonOptional<MovieItem[] | { movies?: MovieItem[] }>(`${LOCAL_LISTS}peliculas.json`),
     APP_REPO_FULL
       ? fetchJsonOptional<MovieItem[] | { movies?: MovieItem[] }>(
           'public/listas/peliculas_catalogo.json',
@@ -392,7 +395,7 @@ export async function syncInternalCatalog(
         )
       : Promise.resolve(null),
     fetchLocalJsonOptional<MovieItem[] | { movies?: MovieItem[] }>(
-      '/listas/peliculas_catalogo.json'
+      `${LOCAL_LISTS}peliculas_catalogo.json`
     ),
   ]);
 
@@ -520,7 +523,7 @@ export async function syncInternalCatalog(
       Promise.all(
         localLightFiles.map(async (fileName) => ({
           name: fileName,
-          text: await fetchTextOptional(`/listas/${encodeURIComponent(fileName)}`),
+          text: await fetchTextOptional(`${LOCAL_LISTS}${encodeURIComponent(fileName)}`),
         }))
       ),
     ]);
@@ -645,7 +648,7 @@ export async function syncInternalCatalog(
     ...appRepoHeavyFiles.map((f) => ({ name: f.name, url: f.download_url })),
     ...localHeavyFiles.map((f) => ({
       name: f,
-      url: `/listas/${encodeURIComponent(f)}`,
+      url: `${LOCAL_LISTS}${encodeURIComponent(f)}`,
     })),
   ];
   for (const file of heavySources) {
